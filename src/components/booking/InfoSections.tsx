@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, FileText, IdCard, Phone } from "lucide-react";
+import { ChevronDown, FileText, IdCard, MessageCircle, Phone, Search } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
 import type { DictKey } from "@/lib/i18n";
 
@@ -19,6 +19,22 @@ export function InfoSections() {
   const { t } = useLanguage();
   return (
     <div className="flex flex-col gap-6">
+      <section aria-labelledby="help-heading" className="card p-5">
+        <h2 id="help-heading" className="text-base font-semibold text-ink">
+          {t("help.title")}
+        </h2>
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          <a href="/track" className="btn btn-secondary text-sm">
+            <Search className="h-4 w-4" aria-hidden="true" />
+            {t("help.track")}
+          </a>
+          <a href="/contact" className="btn btn-secondary text-sm">
+            <MessageCircle className="h-4 w-4" aria-hidden="true" />
+            {t("help.contact")}
+          </a>
+        </div>
+      </section>
+
       <section aria-labelledby="how-heading" className="card p-5">
         <h2 id="how-heading" className="text-base font-semibold text-ink">
           {t("how.title")}

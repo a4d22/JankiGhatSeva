@@ -26,6 +26,7 @@ export interface WizardForm {
   deceasedName: string;
   deceasedAge: string;
   deceasedGender: Gender | "";
+  email: string; // optional
 }
 
 const EMPTY_FORM: WizardForm = {
@@ -40,6 +41,7 @@ const EMPTY_FORM: WizardForm = {
   deceasedName: "",
   deceasedAge: "",
   deceasedGender: "",
+  email: "",
 };
 
 type Step = 1 | 2 | 3;
@@ -99,6 +101,7 @@ export function BookingWizard() {
         deceasedName: form.deceasedName.trim(),
         deceasedAge: Number(form.deceasedAge),
         deceasedGender: form.deceasedGender,
+        email: form.email.trim() || undefined,
       });
       setBooking(res.booking);
       setStep(3);

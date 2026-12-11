@@ -61,6 +61,10 @@ export function ConfirmationStep({ booking, onNewBooking }: Props) {
         </div>
       </div>
 
+      <a href={`/track?booking=${encodeURIComponent(booking.bookingId)}`} className="btn btn-primary w-full">
+        {t("step3.track")}
+      </a>
+
       <button type="button" onClick={onNewBooking} className="btn btn-secondary w-full">
         {t("step3.newBooking")}
       </button>

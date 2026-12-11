@@ -46,8 +46,8 @@ function bookingEmail(b: Booking): { subject: string; body: string } {
   return { subject, body };
 }
 
-/** Publishes one email for a new booking. Errors are logged, never thrown. */
-export async function notifyNewBookingEmail(booking: Booking): Promise<void> {
+/** Sends one staff alert through the SNS topic. Errors are logged, never thrown. */
+export async function publishStaffAlert(subject: string, body: string, logId: string): Promise<void> {
   const topicArn = process.env.NOTIFY_SNS_TOPIC_ARN?.trim();
   if (!topicArn) return;
 
@@ -58,10 +58,15 @@ export async function notifyNewBookingEmail(booking: Booking): Promise<void> {
   }
 
   try {
-    const { subject, body } = bookingEmail(booking);
     await snsClient().send(new PublishCommand({ TopicArn: topicArn, Subject: subject, Message: body }));
-    console.info(`[alerts] email sent for ${booking.bookingId}`);
+    console.info(`[alerts] email sent for ${logId}`);
   } catch (err) {
     console.error("[alerts] email failed:", err instanceof Error ? err.message : err);
   }
+}
+
+/** Staff alert for a new booking. */
+export async function notifyNewBookingEmail(booking: Booking): Promise<void> {
+  const { subject, body } = bookingEmail(booking);
+  await publishStaffAlert(subject, body, booking.bookingId);
 }

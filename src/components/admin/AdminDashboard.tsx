@@ -5,15 +5,18 @@ import { LogOut, Mail, RefreshCw, Search } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
 import { LanguageToggle } from "@/components/Header";
 import { LogoMark } from "@/components/LogoMark";
-import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { BookingCard } from "@/components/admin/BookingCard";
-import { ApiError, deleteJson, getJson, postJson } from "@/lib/client-api";
+import { EnquiriesPanel } from "@/components/admin/EnquiriesPanel";
+import { ReasonDialog } from "@/components/admin/ReasonDialog";
+import { ApiError, getJson, patchJson, postJson } from "@/lib/client-api";
 import type { Booking } from "@/lib/booking";
+import type { ReasonCode } from "@/lib/catalog";
 import { addDays, formatRupees, istToday, isValidYmd } from "@/lib/time";
 import { useNow } from "@/lib/use-now";
 
 type Filter = "today" | "tomorrow" | "all" | "date";
 type AuthState = "checking" | "login" | "ready";
+type View = "bookings" | "enquiries";
 
 interface ListResponse {
   bookings: Booking[];
@@ -21,11 +24,17 @@ interface ListResponse {
   alerts?: boolean;
 }
 
+interface PendingReason {
+  mode: "cancel" | "remove";
+  booking: Booking;
+}
+
 export function AdminDashboard() {
   const { t, tError, lang } = useLanguage();
   const now = useNow();
 
   const [auth, setAuth] = useState<AuthState>("checking");
+  const [view, setView] = useState<View>("bookings");
   const [filter, setFilter] = useState<Filter>("today");
   const [customDate, setCustomDate] = useState("");
   const [search, setSearch] = useState("");
@@ -37,8 +46,8 @@ export function AdminDashboard() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [pendingDelete, setPendingDelete] = useState<Booking | null>(null);
-  const [deleting, setDeleting] = useState(false);
+  const [pendingReason, setPendingReason] = useState<PendingReason | null>(null);
+  const [reasonBusy, setReasonBusy] = useState(false);
 
   const stats = useMemo(
     () => ({
@@ -121,21 +130,31 @@ export function AdminDashboard() {
     setBookings((list) => list.map((b) => (b.bookingId === updated.bookingId ? updated : b)));
   }
 
-  async function confirmDelete() {
-    if (!pendingDelete) return;
-    const target = pendingDelete;
-    setDeleting(true);
+  /** Cancel keeps the booking (status CANCELLED). Remove takes it off the list; the log keeps the record. */
+  async function submitReason(reason: ReasonCode, note: string) {
+    if (!pendingReason) return;
+    const { mode, booking } = pendingReason;
+    setReasonBusy(true);
     setError(null);
     try {
-      await deleteJson(`/api/admin/bookings/${encodeURIComponent(target.bookingId)}`);
-      setBookings((list) => list.filter((b) => b.bookingId !== target.bookingId));
-      setNotice(t("admin.deleted"));
-      window.setTimeout(() => setNotice(null), 3000);
+      if (mode === "cancel") {
+        const res = await patchJson<{ booking: Booking }>(`/api/admin/bookings/${encodeURIComponent(booking.bookingId)}`, {
+          status: "CANCELLED",
+          reason,
+          note,
+        });
+        onUpdated(res.booking);
+      } else {
+        await postJson(`/api/admin/bookings/${encodeURIComponent(booking.bookingId)}/remove`, { reason, note });
+        setBookings((list) => list.filter((b) => b.bookingId !== booking.bookingId));
+        setNotice(t("admin.deleted"));
+        window.setTimeout(() => setNotice(null), 3000);
+      }
+      setPendingReason(null);
     } catch (err) {
       setError(tError(err instanceof ApiError ? err.code : "generic"));
     } finally {
-      setDeleting(false);
-      setPendingDelete(null);
+      setReasonBusy(false);
     }
   }
 
@@ -157,130 +176,162 @@ export function AdminDashboard() {
 
   return (
     <Shell>
-      <ConfirmDialog
-        open={pendingDelete !== null}
-        title={t("admin.deleteTitle")}
-        message={
-          pendingDelete
-            ? t("admin.deleteBody", { id: pendingDelete.bookingId, name: pendingDelete.bookerName })
-            : ""
-        }
-        confirmLabel={deleting ? t("admin.deleting") : t("admin.deleteConfirm")}
-        cancelLabel={t("admin.cancel")}
-        busy={deleting}
-        onConfirm={confirmDelete}
-        onCancel={() => setPendingDelete(null)}
-      />
-
-      {/* Stats */}
-      <section className="grid grid-cols-2 gap-3 sm:grid-cols-4" aria-label={t("admin.title")}>
-        <Stat label={t("admin.stat.total")} value={String(stats.total)} />
-        <Stat label={t("admin.stat.new")} value={String(stats.pending)} tone="amber" />
-        <Stat label={t("admin.stat.confirmed")} value={String(stats.confirmed)} tone="green" />
-        <Stat label={t("admin.stat.advance")} value={formatRupees(stats.advance, lang)} />
-      </section>
-
-      <p
-        className={`flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-medium ${
-          alerts ? "border-green-200 bg-green-50 text-green-800" : "border-line-soft bg-white text-muted"
-        }`}
-      >
-        <Mail className="h-3.5 w-3.5" aria-hidden="true" />
-        {t(alerts ? "admin.alertsOn" : "admin.alertsOff")}
-      </p>
-
-      {storage === "local" && (
-        <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-900">
-          {t("admin.localStore")}
-        </p>
+      {pendingReason && (
+        <ReasonDialog
+          key={`${pendingReason.mode}-${pendingReason.booking.bookingId}`}
+          open
+          mode={pendingReason.mode}
+          bookingId={pendingReason.booking.bookingId}
+          bookerName={pendingReason.booking.bookerName}
+          busy={reasonBusy}
+          onConfirm={submitReason}
+          onCancel={() => setPendingReason(null)}
+        />
       )}
 
-      {/* Filters */}
-      <section className="card flex flex-col gap-3 p-3">
-        <div role="group" aria-label={t("admin.filter.all")} className="flex rounded-xl bg-stone-100 p-1">
-          {(
-            [
-              ["today", t("admin.filter.today")],
-              ["tomorrow", t("admin.filter.tomorrow")],
-              ["all", t("admin.filter.all")],
-              ["date", t("admin.filter.date")],
-            ] as const
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={filter === value}
-              onClick={() => setFilter(value)}
-              className={`flex-1 rounded-lg px-2 py-2 text-sm font-medium transition-all ${
-                filter === value ? "bg-white text-ink shadow-sm" : "text-muted hover:text-ink"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        {filter === "date" && (
-          <input
-            type="date"
-            aria-label={t("admin.filter.date")}
-            value={customDate}
-            onChange={(e) => setCustomDate(e.target.value)}
-            className="field"
-          />
-        )}
-
-        <div className="flex gap-2">
-          <label className="relative flex-1">
-            <span className="sr-only">{t("admin.search")}</span>
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={t("admin.search")}
-              className="field pl-10"
-            />
-          </label>
+      {/* Tabs */}
+      <div role="tablist" className="flex rounded-xl bg-stone-100 p-1">
+        {(
+          [
+            ["bookings", t("admin.tab.bookings")],
+            ["enquiries", t("admin.tab.enquiries")],
+          ] as const
+        ).map(([value, label]) => (
           <button
+            key={value}
             type="button"
-            onClick={refresh}
-            aria-label={t("admin.refresh")}
-            className="btn btn-secondary w-12 shrink-0 px-0"
+            role="tab"
+            aria-selected={view === value}
+            onClick={() => setView(value)}
+            className={`flex-1 rounded-lg px-3 py-2 text-sm font-medium transition-all ${
+              view === value ? "bg-white text-ink shadow-sm" : "text-muted hover:text-ink"
+            }`}
           >
-            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
+            {label}
           </button>
-        </div>
-      </section>
-
-      {error && (
-        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-800">
-          {error}
-        </div>
-      )}
-
-      <div className="flex items-center justify-between px-1">
-        <p className="text-xs font-medium text-muted">{t("admin.count", { n: bookings.length })}</p>
-        <button type="button" onClick={signOut} className="btn btn-secondary min-h-9 px-3 text-xs">
-          <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-          {t("admin.signOut")}
-        </button>
-      </div>
-
-      <div className="flex flex-col gap-4">
-        {!loading && bookings.length === 0 && (
-          <p className="card px-6 py-12 text-center text-sm text-muted">{t("admin.empty")}</p>
-        )}
-        {bookings.map((b) => (
-          <BookingCard
-            key={b.bookingId}
-            booking={b}
-            onUpdated={onUpdated}
-            onError={setError}
-            onRequestDelete={setPendingDelete}
-          />
         ))}
       </div>
+
+      {view === "enquiries" ? (
+        <EnquiriesPanel onError={setError} />
+      ) : (
+        <>
+          {/* Stats */}
+          <section className="grid grid-cols-2 gap-3 sm:grid-cols-4" aria-label={t("admin.title")}>
+            <Stat label={t("admin.stat.total")} value={String(stats.total)} />
+            <Stat label={t("admin.stat.new")} value={String(stats.pending)} tone="amber" />
+            <Stat label={t("admin.stat.confirmed")} value={String(stats.confirmed)} tone="green" />
+            <Stat label={t("admin.stat.advance")} value={formatRupees(stats.advance, lang)} />
+          </section>
+
+          <p
+            className={`flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-medium ${
+              alerts ? "border-green-200 bg-green-50 text-green-800" : "border-line-soft bg-white text-muted"
+            }`}
+          >
+            <Mail className="h-3.5 w-3.5" aria-hidden="true" />
+            {t(alerts ? "admin.alertsOn" : "admin.alertsOff")}
+          </p>
+
+          {storage === "local" && (
+            <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-900">
+              {t("admin.localStore")}
+            </p>
+          )}
+
+          {/* Filters */}
+          <section className="card flex flex-col gap-3 p-3">
+            <div role="group" aria-label={t("admin.filter.all")} className="flex rounded-xl bg-stone-100 p-1">
+              {(
+                [
+                  ["today", t("admin.filter.today")],
+                  ["tomorrow", t("admin.filter.tomorrow")],
+                  ["all", t("admin.filter.all")],
+                  ["date", t("admin.filter.date")],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={filter === value}
+                  onClick={() => setFilter(value)}
+                  className={`flex-1 rounded-lg px-2 py-2 text-sm font-medium transition-all ${
+                    filter === value ? "bg-white text-ink shadow-sm" : "text-muted hover:text-ink"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {filter === "date" && (
+              <input
+                type="date"
+                aria-label={t("admin.filter.date")}
+                value={customDate}
+                onChange={(e) => setCustomDate(e.target.value)}
+                className="field"
+              />
+            )}
+
+            <div className="flex gap-2">
+              <label className="relative flex-1">
+                <span className="sr-only">{t("admin.search")}</span>
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" />
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder={t("admin.search")}
+                  className="field pl-10"
+                />
+              </label>
+              <button type="button" onClick={refresh} aria-label={t("admin.refresh")} className="btn btn-secondary w-12 shrink-0 px-0">
+                <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
+              </button>
+            </div>
+          </section>
+
+          {error && (
+            <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-800">
+              {error}
+            </div>
+          )}
+
+          <div className="flex items-center justify-between px-1">
+            <p className="text-xs font-medium text-muted">{t("admin.count", { n: bookings.length })}</p>
+            <button type="button" onClick={signOut} className="btn btn-secondary min-h-9 px-3 text-xs">
+              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+              {t("admin.signOut")}
+            </button>
+          </div>
+
+          <div className="flex flex-col gap-4">
+            {!loading && bookings.length === 0 && (
+              <p className="card px-6 py-12 text-center text-sm text-muted">{t("admin.empty")}</p>
+            )}
+            {bookings.map((b) => (
+              <BookingCard
+                key={b.bookingId}
+                booking={b}
+                onUpdated={onUpdated}
+                onError={setError}
+                onRequestCancel={(booking) => setPendingReason({ mode: "cancel", booking })}
+                onRequestRemove={(booking) => setPendingReason({ mode: "remove", booking })}
+              />
+            ))}
+          </div>
+        </>
+      )}
+
+      {view === "enquiries" && (
+        <div className="flex justify-end">
+          <button type="button" onClick={signOut} className="btn btn-secondary min-h-9 px-3 text-xs">
+            <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+            {t("admin.signOut")}
+          </button>
+        </div>
+      )}
 
       {notice && (
         <div

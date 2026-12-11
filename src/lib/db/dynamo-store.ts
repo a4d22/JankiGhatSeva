@@ -18,7 +18,7 @@ import { BookingIdConflictError, type BookingStore } from "./types";
 
 const INDEX_NAME = "ArrivalDateIndex";
 
-function buildDocClient(): { doc: DynamoDBDocumentClient; table: string } {
+export function buildDocClient(): { doc: DynamoDBDocumentClient; table: string } {
   const region = process.env.AWS_REGION || "ap-south-1";
   const accessKeyId = process.env.APP_AWS_ACCESS_KEY_ID;
   const secretAccessKey = process.env.APP_AWS_SECRET_ACCESS_KEY;

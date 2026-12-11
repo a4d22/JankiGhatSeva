@@ -50,6 +50,36 @@ export const PACKAGE_ITEMS: Record<PackageId, DictKey[]> = {
 };
 
 export const RECOMMENDED_PACKAGE: PackageId = "complete";
+
+/** Fixed reasons for cancelling or removing a booking. Families see these, so the wording is neutral. */
+export const REASON_CODES = [
+  "REQUESTED_BY_FAMILY",
+  "DATE_UNAVAILABLE",
+  "NOT_REACHABLE",
+  "ADVANCE_NOT_RECEIVED",
+  "SERVICE_UNAVAILABLE",
+  "DUPLICATE_OR_ERROR",
+  "OTHER",
+] as const;
+export type ReasonCode = (typeof REASON_CODES)[number];
+
+export function isReasonCode(value: unknown): value is ReasonCode {
+  return typeof value === "string" && (REASON_CODES as readonly string[]).includes(value);
+}
+
+export const ENQUIRY_CATEGORIES = ["BOOKING_QUERY", "CHANGE_REQUEST", "OTHER"] as const;
+export type EnquiryCategory = (typeof ENQUIRY_CATEGORIES)[number];
+
+export const ENQUIRY_STATUSES = ["NEW", "REPLIED", "CLOSED"] as const;
+export type EnquiryStatus = (typeof ENQUIRY_STATUSES)[number];
+
+export function isEnquiryCategory(value: unknown): value is EnquiryCategory {
+  return typeof value === "string" && (ENQUIRY_CATEGORIES as readonly string[]).includes(value);
+}
+
+export function isEnquiryStatus(value: unknown): value is EnquiryStatus {
+  return typeof value === "string" && (ENQUIRY_STATUSES as readonly string[]).includes(value);
+}
 export const BOOKABLE_DAYS_AHEAD = 7;
 
 export function isPackageId(value: unknown): value is PackageId {

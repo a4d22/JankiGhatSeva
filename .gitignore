@@ -48,3 +48,7 @@ next-env.d.ts
 # built Android packages (rebuild from source)
 *.apk
 *.aab
+
+# local activity log (USE_LOCAL_DB=true)
+/.local-log.json
+/.local-log.json.tmp

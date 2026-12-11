@@ -8,6 +8,7 @@ export interface Booking {
   bookerName: string;
   phone: string; // 10-digit Indian mobile
   phoneVerified: boolean; // true only when the number passed OTP verification
+  email: string | null; // optional; stored for later status updates, not sent yet
   deceasedName: string;
   deceasedAge: number;
   deceasedGender: Gender;

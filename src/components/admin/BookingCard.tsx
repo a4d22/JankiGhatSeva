@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Phone, ShieldCheck, ShieldAlert, Trash2 } from "lucide-react";
+import { Copy, Phone, ShieldCheck, ShieldAlert, Trash2 } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
 import { BOOKING_STATUSES, getSlot, PACKAGE_PRICE, type BookingStatus } from "@/lib/catalog";
 import { ApiError, patchJson } from "@/lib/client-api";
@@ -12,7 +12,8 @@ interface Props {
   booking: Booking;
   onUpdated: (booking: Booking) => void;
   onError: (message: string | null) => void;
-  onRequestDelete: (booking: Booking) => void;
+  onRequestCancel: (booking: Booking) => void;
+  onRequestRemove: (booking: Booking) => void;
 }
 
 const STATUS_PILL: Record<BookingStatus, string> = {
@@ -36,12 +37,13 @@ const STATUS_ACTIVE: Record<BookingStatus, string> = {
   CANCELLED: "bg-red-600 text-white border-red-600",
 };
 
-export function BookingCard({ booking, onUpdated, onError, onRequestDelete }: Props) {
+export function BookingCard({ booking, onUpdated, onError, onRequestCancel, onRequestRemove }: Props) {
   const { t, tError, lang } = useLanguage();
   const [advance, setAdvance] = useState(String(booking.advancePaid));
   const [notes, setNotes] = useState(booking.coordinatorNotes);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   const slot = getSlot(booking.arrivalSlot);
   const hasRoomInquiry = booking.addOns.includes("janki_niwas_room");
@@ -64,6 +66,17 @@ export function BookingCard({ booking, onUpdated, onError, onRequestDelete }: Pr
       onError(tError(err instanceof ApiError ? err.code : "generic"));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function copyStatusLink() {
+    const link = `${window.location.origin}/track?booking=${encodeURIComponent(booking.bookingId)}`;
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      onError(tError("generic"));
     }
   }
 
@@ -131,6 +144,12 @@ export function BookingCard({ booking, onUpdated, onError, onRequestDelete }: Pr
               {booking.addOns.length === 0 ? t("admin.none") : booking.addOns.map((id) => t(`addon.${id}.name`)).join(", ")}
             </dd>
           </div>
+          {booking.email && (
+            <div className="col-span-2">
+              <dt className={label}>{t("step2.email")}</dt>
+              <dd className="mt-0.5 break-all text-ink">{booking.email}</dd>
+            </div>
+          )}
           {hasRoomInquiry && (
             <div className="col-span-2 rounded-lg bg-brand-soft/70 px-3 py-2 text-xs font-medium text-brand-dark">
               {t("admin.roomRequested")}
@@ -142,7 +161,7 @@ export function BookingCard({ booking, onUpdated, onError, onRequestDelete }: Pr
           </div>
         </dl>
 
-        {/* Status */}
+        {/* Status: choosing Cancelled asks for a reason first */}
         <div className="flex flex-col gap-2">
           <p className={label}>{t("admin.setStatus")}</p>
           <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
@@ -154,7 +173,7 @@ export function BookingCard({ booking, onUpdated, onError, onRequestDelete }: Pr
                   type="button"
                   disabled={busy || active}
                   aria-pressed={active}
-                  onClick={() => save({ status: s })}
+                  onClick={() => (s === "CANCELLED" ? onRequestCancel(booking) : save({ status: s }))}
                   className={`rounded-full border px-3 py-1.5 text-center text-xs font-medium transition-colors disabled:cursor-default ${
                     active ? STATUS_ACTIVE[s] : "border-line bg-white text-ink hover:bg-stone-50"
                   }`}
@@ -198,31 +217,37 @@ export function BookingCard({ booking, onUpdated, onError, onRequestDelete }: Pr
           </label>
         </div>
 
-        {/* Footer: save + delete */}
-        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-line-soft pt-4">
+        {/* Footer: link, remove, save */}
+        <footer className="flex flex-col gap-3 border-t border-line-soft pt-4">
           <p className="text-[11px] text-muted">
             {t("admin.created")}:{" "}
             {new Date(booking.createdAt).toLocaleString(lang === "hi" ? "hi-IN" : "en-IN", { timeZone: "Asia/Kolkata" })}
           </p>
-          <div className="flex items-center gap-2">
-            {saved && !dirty && <span className="text-xs font-medium text-green-700">{t("admin.saved")}</span>}
-            <button
-              type="button"
-              onClick={() => onRequestDelete(booking)}
-              disabled={busy}
-              className="btn btn-danger min-h-10 px-3 text-xs"
-            >
-              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-              {t("admin.delete")}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <button type="button" onClick={copyStatusLink} className="btn btn-secondary min-h-10 px-3 text-xs">
+              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+              {copied ? t("admin.copied") : t("admin.copyLink")}
             </button>
-            <button
-              type="button"
-              disabled={busy || !dirty}
-              onClick={() => save({ advancePaid: Number(advance) || 0, coordinatorNotes: notes })}
-              className="btn btn-primary min-h-10 px-4 text-xs"
-            >
-              {t("admin.save")}
-            </button>
+            <div className="flex items-center gap-2">
+              {saved && !dirty && <span className="text-xs font-medium text-green-700">{t("admin.saved")}</span>}
+              <button
+                type="button"
+                onClick={() => onRequestRemove(booking)}
+                disabled={busy}
+                className="btn btn-danger min-h-10 px-3 text-xs"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                {t("admin.delete")}
+              </button>
+              <button
+                type="button"
+                disabled={busy || !dirty}
+                onClick={() => save({ advancePaid: Number(advance) || 0, coordinatorNotes: notes })}
+                className="btn btn-primary min-h-10 px-4 text-xs"
+              >
+                {t("admin.save")}
+              </button>
+            </div>
           </div>
         </footer>
       </div>

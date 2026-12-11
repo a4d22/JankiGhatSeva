@@ -184,6 +184,22 @@ export function DetailsStep({ otpRequired, form, submitting, onChange, onBack, o
             </div>
           </div>
 
+          <div>
+            <label htmlFor="email" className={label}>
+              {t("step2.email")}
+            </label>
+            <input
+              id="email"
+              type="email"
+              autoComplete="email"
+              className="field"
+              maxLength={120}
+              value={form.email}
+              onChange={(e) => onChange({ email: e.target.value })}
+            />
+            <p className="mt-1.5 text-[11px] text-muted">{t("step2.emailHint")}</p>
+          </div>
+
           {!otpRequired ? (
             <p className="flex items-start gap-2 rounded-xl bg-stone-50 px-3.5 py-3 text-xs leading-relaxed text-muted">
               <Info className="mt-0.5 h-4 w-4 shrink-0 text-brand" aria-hidden="true" />

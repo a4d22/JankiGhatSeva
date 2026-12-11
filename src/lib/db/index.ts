@@ -13,7 +13,7 @@ let cached: BookingStore | null = null;
  * unset              -> local store only when no AWS credentials are configured and we are not
  *                       running on AWS (Amplify/Lambda sets AWS_EXECUTION_ENV); otherwise DynamoDB.
  */
-function shouldUseLocalStore(): boolean {
+export function shouldUseLocalStore(): boolean {
   const flag = process.env.USE_LOCAL_DB?.trim().toLowerCase();
   if (flag === "true") return true;
   if (flag === "false") return false;
