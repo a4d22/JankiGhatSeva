@@ -1,0 +1,79 @@
+// Single source of truth for packages, add-ons, slots and prices.
+// Prices are PLACEHOLDERS until Janki Niwas confirms the final tariff.
+// Safe to import from both client and server code.
+import type { DictKey } from "./i18n";
+
+export const PACKAGE_IDS = ["essential", "complete"] as const;
+export type PackageId = (typeof PACKAGE_IDS)[number];
+
+export const ADDON_IDS = ["premium_wood", "asthi_visarjan", "janki_niwas_room"] as const;
+export type AddOnId = (typeof ADDON_IDS)[number];
+
+export const GENDERS = ["Male", "Female", "Other"] as const;
+export type Gender = (typeof GENDERS)[number];
+
+export const BOOKING_STATUSES = [
+  "NEW_PENDING_CALL",
+  "CONFIRMED_ADVANCE_PAID",
+  "ARRIVED_COMPLETED",
+  "CANCELLED",
+] as const;
+export type BookingStatus = (typeof BOOKING_STATUSES)[number];
+
+/** 2-hour arrival windows. `startMinutes` is minutes after midnight IST. */
+export const SLOTS = [
+  { id: "06:00-08:00", label: "06:00 AM - 08:00 AM", startMinutes: 6 * 60 },
+  { id: "08:00-10:00", label: "08:00 AM - 10:00 AM", startMinutes: 8 * 60 },
+  { id: "10:00-12:00", label: "10:00 AM - 12:00 PM", startMinutes: 10 * 60 },
+  { id: "12:00-14:00", label: "12:00 PM - 02:00 PM", startMinutes: 12 * 60 },
+  { id: "14:00-16:00", label: "02:00 PM - 04:00 PM", startMinutes: 14 * 60 },
+  { id: "16:00-18:00", label: "04:00 PM - 06:00 PM", startMinutes: 16 * 60 },
+  { id: "18:00-22:00", label: "06:00 PM - 10:00 PM", startMinutes: 18 * 60 },
+] as const;
+export type SlotId = (typeof SLOTS)[number]["id"];
+
+export const PACKAGE_PRICE: Record<PackageId, number> = {
+  essential: 4500,
+  complete: 8500,
+};
+
+export const ADDON_PRICE: Record<AddOnId, number> = {
+  premium_wood: 1500,
+  asthi_visarjan: 1100,
+  janki_niwas_room: 0, // discussed on call; nothing added online
+};
+
+/** Itemised inclusions shown on each package card (keys live in src/lib/i18n.ts). */
+export const PACKAGE_ITEMS: Record<PackageId, DictKey[]> = {
+  essential: ["item.woodPyre", "item.register"],
+  complete: ["item.woodPyre", "item.kit", "item.pandit", "item.register"],
+};
+
+export const RECOMMENDED_PACKAGE: PackageId = "complete";
+export const BOOKABLE_DAYS_AHEAD = 7;
+
+export function isPackageId(value: unknown): value is PackageId {
+  return typeof value === "string" && (PACKAGE_IDS as readonly string[]).includes(value);
+}
+
+export function isAddOnId(value: unknown): value is AddOnId {
+  return typeof value === "string" && (ADDON_IDS as readonly string[]).includes(value);
+}
+
+export function isGender(value: unknown): value is Gender {
+  return typeof value === "string" && (GENDERS as readonly string[]).includes(value);
+}
+
+export function isSlotId(value: unknown): value is SlotId {
+  return typeof value === "string" && SLOTS.some((slot) => slot.id === value);
+}
+
+export function getSlot(id: SlotId) {
+  const slot = SLOTS.find((s) => s.id === id);
+  if (!slot) throw new Error(`Unknown slot ${id}`);
+  return slot;
+}
+
+export function computeEstimatedTotal(packageId: PackageId, addOns: readonly AddOnId[]): number {
+  return addOns.reduce((sum, addOn) => sum + ADDON_PRICE[addOn], PACKAGE_PRICE[packageId]);
+}

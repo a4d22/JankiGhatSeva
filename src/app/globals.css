@@ -1,0 +1,27 @@
+@import "tailwindcss";
+
+/* Palette: warm stone background, saffron/amber primary, dark slate text (high contrast). */
+@theme inline {
+  --color-paper: #fafaf9;
+  --color-ink: #1c1917;
+  --color-brand: #b45309;
+  --color-brand-dark: #92400e;
+  --color-brand-soft: #fef3c7;
+  --color-muted: #57534e;
+  --color-line: #d6d3d1;
+  --font-sans: system-ui, -apple-system, "Segoe UI", "Nirmala UI", "Noto Sans Devanagari", "Mangal", Arial, sans-serif;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background-color: var(--color-paper);
+  background-image:
+    radial-gradient(circle at 0% -5%, rgb(253 230 138 / 0.35), transparent 40%),
+    radial-gradient(circle at 100% 0%, rgb(251 191 36 / 0.16), transparent 35%);
+  background-attachment: fixed;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}

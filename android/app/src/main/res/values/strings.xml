@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Janki Ghat Seva</string>
+    <string name="title_activity_main">Janki Ghat Seva</string>
+    <string name="package_name">com.jankinivas.ghatseva</string>
+    <string name="custom_url_scheme">com.jankinivas.ghatseva</string>
+</resources>
