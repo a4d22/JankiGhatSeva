@@ -28,6 +28,9 @@ export function InfoSections() {
             <Search className="h-4 w-4" aria-hidden="true" />
             {t("help.track")}
           </a>
+          <a href="/about" className="btn btn-secondary text-sm">
+            {t("help.about")}
+          </a>
           <a href="/contact" className="btn btn-secondary text-sm">
             <MessageCircle className="h-4 w-4" aria-hidden="true" />
             {t("help.contact")}
