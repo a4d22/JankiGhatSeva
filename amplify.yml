@@ -8,7 +8,7 @@ frontend:
       commands:
         - echo "Amplify build sees these variable names (values hidden):"
         - printenv | cut -d= -f1 | grep -E '^(REQUIRE_OTP|USE_LOCAL_DB|DYNAMODB_TABLE_NAME|ADMIN_PASSWORD|SESSION_SECRET)$' || echo "none of the expected variables are visible in the build"
-        - printenv | grep -E '^(REQUIRE_OTP|USE_LOCAL_DB|DYNAMODB_TABLE_NAME|OTP_MOCK_MODE|ADMIN_PASSWORD|SESSION_SECRET|FAST2SMS_API_KEY|FAST2SMS_OTP_ID|COORDINATOR_WEBHOOK_URL|NOTIFY_SNS_TOPIC_ARN|NEXT_PUBLIC_SUPPORT_PHONE)=' > .env.production || true
+        - printenv | grep -E '^(REQUIRE_OTP|USE_LOCAL_DB|DYNAMODB_TABLE_NAME|OTP_MOCK_MODE|ADMIN_PASSWORD|SESSION_SECRET|FAST2SMS_API_KEY|FAST2SMS_OTP_ID|COORDINATOR_WEBHOOK_URL|NOTIFY_SNS_TOPIC_ARN|APP_BASE_URL|NEXT_PUBLIC_SUPPORT_PHONE)=' > .env.production || true
         - cp .env.production .next/.env.production 2>/dev/null || true
         - npm run build
   artifacts:

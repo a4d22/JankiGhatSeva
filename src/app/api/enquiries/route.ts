@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { validateEnquiry } from "@/lib/contact-validation";
 import { createEnquiry } from "@/lib/server/log-service";
-import { publishStaffAlert } from "@/lib/server/notify-email";
+import { adminDashboardUrl, publishStaffAlert } from "@/lib/server/notify-email";
 import { jsonError, readJson } from "@/lib/server/http";
 
 /** POST /api/enquiries: a family's question or change request. Stored in the log and emailed to staff. */
@@ -31,7 +31,7 @@ export async function POST(req: Request) {
       "",
       draft.message,
       "",
-      "Open the coordinator dashboard, Enquiries tab, to reply and update the status.",
+      ...(adminDashboardUrl() ? [`Open the dashboard (Enquiries tab) to reply and update the status: ${adminDashboardUrl()}`] : []),
     ].join("\n"),
     enquiryId,
   );

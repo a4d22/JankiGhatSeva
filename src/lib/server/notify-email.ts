@@ -10,6 +10,12 @@ export function alertsEnabled(): boolean {
   return Boolean(process.env.NOTIFY_SNS_TOPIC_ARN?.trim());
 }
 
+/** Dashboard address for staff emails, built from APP_BASE_URL (e.g. https://your-site/). Null when unset. */
+export function adminDashboardUrl(): string | null {
+  const base = process.env.APP_BASE_URL?.trim().replace(/\/+$/, "");
+  return base ? `${base}/admin` : null;
+}
+
 let client: SNSClient | null = null;
 
 function snsClient(): SNSClient {
@@ -41,7 +47,7 @@ function bookingEmail(b: Booking): { subject: string; body: string } {
     `Services:    ${services.join("; ")}`,
     `Estimated:   ${formatRupees(b.estimatedTotal, "en")}`,
     "",
-    "Open the coordinator dashboard to confirm the booking and update the status.",
+    ...(adminDashboardUrl() ? [`Open the dashboard to confirm the booking and update the status: ${adminDashboardUrl()}`] : []),
   ].join("\n");
   return { subject, body };
 }
