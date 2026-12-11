@@ -4,6 +4,7 @@ import { getBookingStore } from "@/lib/db";
 import { isValidYmd } from "@/lib/time";
 import { jsonError } from "@/lib/server/http";
 import type { Booking } from "@/lib/booking";
+import { alertsEnabled } from "@/lib/server/notify-email";
 
 /** GET /api/admin/bookings?date=YYYY-MM-DD|all&q=<booking id or phone> */
 export async function GET(req: Request) {
@@ -33,5 +34,5 @@ export async function GET(req: Request) {
       a.createdAt.localeCompare(b.createdAt),
   );
 
-  return NextResponse.json({ bookings, storage: store.kind });
+  return NextResponse.json({ bookings, storage: store.kind, alerts: alertsEnabled() });
 }

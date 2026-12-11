@@ -119,6 +119,26 @@ Guardrails:
 
 ---
 
+## 4a. Booking email alerts (AWS SNS)
+
+Each new booking can email the coordinator through an SNS topic. Alerts are off until `NOTIFY_SNS_TOPIC_ARN` is set. A failed email never blocks a booking.
+
+**Set up once (AWS console, region Asia Pacific (Mumbai)):**
+1. **Amazon SNS → Topics → Create topic**, type *Standard*, name e.g. `JankiGhatBookingAlerts`. Copy its ARN.
+2. **Subscriptions → Create subscription**: protocol *Email*, endpoint = the address(es) to notify. Each person must click the confirmation link in their inbox.
+3. Set the variable `NOTIFY_SNS_TOPIC_ARN` in Amplify (see below) and redeploy.
+
+**Where to change things:**
+
+| What | Where |
+|---|---|
+| Turn alerts on or off | Amplify → app → *Hosting environment variables*: set or clear `NOTIFY_SNS_TOPIC_ARN`, then redeploy |
+| Add or remove a recipient | SNS console → the topic → *Subscriptions* (create or delete an Email subscription) |
+| Change the email text | `src/lib/server/notify-email.ts` (`bookingEmail`) |
+| Check whether alerts are on | The coordinator dashboard shows *Email alerts are on/off* at the top |
+
+The email includes the booker's name, phone number and the deceased's details, so only subscribe people who handle these bookings. The app's permission to publish is limited to this one topic.
+
 ## 5. Project layout
 
 ```

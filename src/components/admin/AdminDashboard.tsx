@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { LogOut, RefreshCw, Search } from "lucide-react";
+import { LogOut, Mail, RefreshCw, Search } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
 import { LanguageToggle } from "@/components/Header";
 import { LogoMark } from "@/components/LogoMark";
@@ -18,6 +18,7 @@ type AuthState = "checking" | "login" | "ready";
 interface ListResponse {
   bookings: Booking[];
   storage: "local" | "dynamodb";
+  alerts?: boolean;
 }
 
 export function AdminDashboard() {
@@ -32,6 +33,7 @@ export function AdminDashboard() {
   const [refreshCount, setRefreshCount] = useState(0);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [storage, setStorage] = useState<ListResponse["storage"] | null>(null);
+  const [alerts, setAlerts] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -80,6 +82,7 @@ export function AdminDashboard() {
         if (controller.signal.aborted) return;
         setBookings(res.bookings);
         setStorage(res.storage);
+        setAlerts(Boolean(res.alerts));
         setError(null);
         setAuth("ready");
       })
@@ -176,6 +179,15 @@ export function AdminDashboard() {
         <Stat label={t("admin.stat.confirmed")} value={String(stats.confirmed)} tone="green" />
         <Stat label={t("admin.stat.advance")} value={formatRupees(stats.advance, lang)} />
       </section>
+
+      <p
+        className={`flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-medium ${
+          alerts ? "border-green-200 bg-green-50 text-green-800" : "border-line-soft bg-white text-muted"
+        }`}
+      >
+        <Mail className="h-3.5 w-3.5" aria-hidden="true" />
+        {t(alerts ? "admin.alertsOn" : "admin.alertsOff")}
+      </p>
 
       {storage === "local" && (
         <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-900">

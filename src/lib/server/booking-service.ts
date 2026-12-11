@@ -2,6 +2,7 @@ import { randomInt } from "node:crypto";
 import { computeEstimatedTotal, type BookingStatus } from "../catalog";
 import type { Booking, BookingPatch } from "../booking";
 import { BookingIdConflictError, getBookingStore } from "../db";
+import { notifyNewBookingEmail } from "./notify-email";
 import { istToday } from "../time";
 import type { BookingDraft } from "../validation";
 
@@ -68,6 +69,8 @@ export async function createBooking(
     try {
       await store.create(booking);
       console.info(`[booking] created ${booking.bookingId} (${store.kind})`);
+      // Awaited (not fire-and-forget) so serverless runtimes do not stop it early. Never throws.
+      await notifyNewBookingEmail(booking);
       notifyCoordinator("booking.created", {
         bookingId: booking.bookingId,
         arrivalDate: booking.arrivalDate,
