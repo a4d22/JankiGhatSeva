@@ -36,6 +36,12 @@ function timelineFromEvents(events: LogItem[]): TimelineEntry[] {
       case "REMOVED":
         entries.push({ at: e.at, kind: "REMOVED", ...reasonFromData(e.data) });
         break;
+      case "CANCEL_REQUESTED":
+        entries.push({ at: e.at, kind: "CANCEL_REQUESTED" });
+        break;
+      case "CANCEL_DECLINED":
+        entries.push({ at: e.at, kind: "CANCEL_DECLINED" });
+        break;
       default:
         break;
     }
@@ -62,6 +68,7 @@ function fromBooking(booking: Booking, events: LogItem[]): TrackResult {
     status,
     advancePaid: booking.advancePaid,
     ...(status === "CANCELLED" && cancelled ? reasonFromData(cancelled.data) : {}),
+    cancelRequestPending: Boolean(booking.cancelRequest),
     timeline,
   };
 }

@@ -67,6 +67,14 @@ export function isReasonCode(value: unknown): value is ReasonCode {
   return typeof value === "string" && (REASON_CODES as readonly string[]).includes(value);
 }
 
+/** Reasons a family gives when they ask to cancel. The coordinator confirms before anything is cancelled. */
+export const FAMILY_CANCEL_REASONS = ["PLANS_CHANGED", "DATE_CHANGED", "ARRANGED_ELSEWHERE", "OTHER"] as const;
+export type FamilyCancelReason = (typeof FAMILY_CANCEL_REASONS)[number];
+
+export function isFamilyCancelReason(value: unknown): value is FamilyCancelReason {
+  return typeof value === "string" && (FAMILY_CANCEL_REASONS as readonly string[]).includes(value);
+}
+
 export const ENQUIRY_CATEGORIES = ["BOOKING_QUERY", "CHANGE_REQUEST", "OTHER"] as const;
 export type EnquiryCategory = (typeof ENQUIRY_CATEGORIES)[number];
 

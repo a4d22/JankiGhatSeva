@@ -1,16 +1,20 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useState, type FormEvent } from "react";
-import { Check, Search } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
+import { Check, Search, Send } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
 import { SiteHeader } from "@/components/Header";
 import { ApiError, postJson } from "@/lib/client-api";
-import { getSlot, PACKAGE_PRICE, type AddOnId, type SlotId } from "@/lib/catalog";
-import { saveBookingId, useSavedBookingIds } from "@/lib/saved-bookings";
+import { FAMILY_CANCEL_REASONS, PACKAGE_PRICE, getSlot, type AddOnId, type EnquiryCategory, type EnquiryStatus, type FamilyCancelReason, type SlotId } from "@/lib/catalog";
+import { rememberBooking, useSavedBookings, useSavedEnquiries, type SavedBooking, type SavedEnquiry } from "@/lib/saved-bookings";
+import { useHistoryView } from "@/lib/history-view";
 import type { TrackResult } from "@/lib/track";
 import { formatRupees, formatYmd } from "@/lib/time";
 import { isValidIndianMobile, normalizeIndianMobile } from "@/lib/validation";
+
+type View = "track" | "result" | "history-bookings" | "history-enquiries";
+const VIEWS: readonly View[] = ["track", "result", "history-bookings", "history-enquiries"];
 
 const STATUS_STYLE: Record<TrackResult["status"], string> = {
   RECEIVED: "bg-amber-50 text-amber-800 ring-amber-200",
@@ -18,6 +22,12 @@ const STATUS_STYLE: Record<TrackResult["status"], string> = {
   COMPLETED: "bg-stone-100 text-stone-700 ring-stone-200",
   CANCELLED: "bg-red-50 text-red-800 ring-red-200",
   REMOVED: "bg-red-50 text-red-800 ring-red-200",
+};
+
+const ENQUIRY_STYLE: Record<EnquiryStatus, string> = {
+  NEW: "bg-amber-50 text-amber-800 ring-amber-200",
+  REPLIED: "bg-sky-50 text-sky-800 ring-sky-200",
+  CLOSED: "bg-stone-100 text-stone-700 ring-stone-200",
 };
 
 export function TrackView() {
@@ -30,30 +40,35 @@ export function TrackView() {
 }
 
 function TrackContent() {
-  const { t, tError, lang } = useLanguage();
+  const { t, tError } = useLanguage();
   const params = useSearchParams();
-  const saved = useSavedBookingIds();
+  const savedBookings = useSavedBookings();
 
+  const [view, go] = useHistoryView<View>("track", VIEWS);
   const [bookingId, setBookingId] = useState((params.get("booking") ?? "").toUpperCase());
   const [phone, setPhone] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<TrackResult | null>(null);
+  const [resultPhone, setResultPhone] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   const phoneNormalized = normalizeIndianMobile(phone);
   const canSubmit = bookingId.trim().length > 0 && isValidIndianMobile(phoneNormalized) && !busy;
+  const activeTab = view.startsWith("history") ? "history" : "track";
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
     setError(null);
-    setResult(null);
     try {
       const res = await postJson<{ booking: TrackResult }>("/api/track", {
         bookingId: bookingId.trim().toUpperCase(),
         phone: phoneNormalized,
       });
       setResult(res.booking);
+      setResultPhone(phoneNormalized);
+      rememberBooking(res.booking.bookingId, phoneNormalized);
+      go("result");
     } catch (err) {
       setError(tError(err instanceof ApiError ? err.code : "generic"));
     } finally {
@@ -65,89 +80,279 @@ function TrackContent() {
 
   return (
     <main className="mx-auto flex w-full max-w-lg flex-col gap-4 px-4 pb-12 pt-5">
-      <section className="card p-5">
-        <h2 className="text-lg font-semibold tracking-tight text-ink">{t("track.title")}</h2>
-        <p className="mt-1 text-xs leading-relaxed text-muted">{t("track.sub")}</p>
-
-        <form onSubmit={submit} className="mt-5 flex flex-col gap-4">
-          <div>
-            <label htmlFor="track-id" className={label}>
-              {t("track.id")}
-            </label>
-            <input
-              id="track-id"
-              className="field font-mono uppercase"
-              placeholder="JGS-2026-XXXX"
-              autoComplete="off"
-              value={bookingId}
-              onChange={(e) => setBookingId(e.target.value)}
-            />
-          </div>
-          <div>
-            <label htmlFor="track-phone" className={label}>
-              {t("track.phone")}
-            </label>
-            <input
-              id="track-phone"
-              type="tel"
-              inputMode="numeric"
-              autoComplete="tel-national"
-              className="field"
-              placeholder="98XXXXXXXX"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-            />
-          </div>
-          <button type="submit" disabled={!canSubmit} className="btn btn-primary w-full">
-            <Search className="h-4 w-4" aria-hidden="true" />
-            {busy ? t("track.checking") : t("track.submit")}
+      {/* Top tabs: Track | My history */}
+      <div role="tablist" className="flex rounded-xl bg-stone-100 p-1">
+        {(
+          [
+            ["track", t("tabs.track"), () => go("track")],
+            ["history", t("tabs.history"), () => go("history-bookings")],
+          ] as const
+        ).map(([value, text, onSelect]) => (
+          <button
+            key={value}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === value}
+            onClick={onSelect}
+            className={`flex-1 rounded-lg px-3 py-2 text-sm font-medium transition-all ${
+              activeTab === value ? "bg-white text-ink shadow-sm" : "text-muted hover:text-ink"
+            }`}
+          >
+            {text}
           </button>
-        </form>
+        ))}
+      </div>
 
-        {error && (
-          <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-800">
-            {error}
-          </p>
-        )}
+      {activeTab === "track" && view !== "result" && (
+        <section className="card p-5">
+          <h2 className="text-lg font-semibold tracking-tight text-ink">{t("track.title")}</h2>
+          <p className="mt-1 text-xs leading-relaxed text-muted">{t("track.sub")}</p>
 
-        {saved.length > 0 && (
-          <div className="mt-5 border-t border-line-soft pt-4">
-            <p className="mb-2 text-xs font-medium text-muted">{t("track.savedList")}</p>
-            <div className="flex flex-wrap gap-2">
-              {saved.map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setBookingId(id)}
-                  className="rounded-full border border-line bg-white px-3 py-1 font-mono text-xs text-ink hover:bg-stone-50"
-                >
-                  {id}
-                </button>
-              ))}
+          <form onSubmit={submit} className="mt-5 flex flex-col gap-4">
+            <div>
+              <label htmlFor="track-id" className={label}>
+                {t("track.id")}
+              </label>
+              <input
+                id="track-id"
+                className="field font-mono uppercase"
+                placeholder="JGS-2026-XXXX"
+                autoComplete="off"
+                value={bookingId}
+                onChange={(e) => setBookingId(e.target.value)}
+              />
             </div>
-          </div>
-        )}
-      </section>
+            <div>
+              <label htmlFor="track-phone" className={label}>
+                {t("track.phone")}
+              </label>
+              <input
+                id="track-phone"
+                type="tel"
+                inputMode="numeric"
+                autoComplete="tel-national"
+                className="field"
+                placeholder="98XXXXXXXX"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+              />
+            </div>
+            <button type="submit" disabled={!canSubmit} className="btn btn-primary w-full">
+              <Search className="h-4 w-4" aria-hidden="true" />
+              {busy ? t("track.checking") : t("track.submit")}
+            </button>
+          </form>
 
-      {result && <ResultCard result={result} lang={lang} onAnother={() => setResult(null)} />}
+          {error && (
+            <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-800">
+              {error}
+            </p>
+          )}
+        </section>
+      )}
+
+      {activeTab === "track" && view === "result" && result && (
+        <ResultCard result={result} phone={resultPhone} />
+      )}
+
+      {activeTab === "history" && (
+        <>
+          <div role="tablist" className="flex rounded-xl border border-line-soft bg-white p-1">
+            {(
+              [
+                ["history-bookings", t("tabs.bookings")],
+                ["history-enquiries", t("tabs.enquiries")],
+              ] as const
+            ).map(([value, text]) => (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                aria-selected={view === value}
+                onClick={() => go(value)}
+                className={`flex-1 rounded-lg px-3 py-2 text-sm font-medium transition-all ${
+                  view === value ? "bg-brand-soft text-brand-dark" : "text-muted hover:text-ink"
+                }`}
+              >
+                {text}
+              </button>
+            ))}
+          </div>
+
+          {view === "history-bookings" ? (
+            <HistoryBookings saved={savedBookings} />
+          ) : (
+            <HistoryEnquiries />
+          )}
+        </>
+      )}
+
+      {activeTab === "track" && view !== "result" && savedBookings.length > 0 && (
+        <p className="px-1 text-center text-xs text-muted">{t("history.hint")}</p>
+      )}
     </main>
   );
 }
 
-function ResultCard({
-  result,
-  lang,
-  onAnother,
-}: {
-  result: TrackResult;
-  lang: "en" | "hi";
-  onAnother: () => void;
-}) {
-  const { t } = useLanguage();
+/** Bookings saved on this device. Each one loads its current status from the server. */
+function HistoryBookings({ saved }: { saved: SavedBooking[] }) {
+  const { t, lang } = useLanguage();
+  const [results, setResults] = useState<Record<string, TrackResult | "missing">>({});
+  const [openId, setOpenId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all(
+      saved.map((b) =>
+        postJson<{ booking: TrackResult }>("/api/track", { bookingId: b.bookingId, phone: b.phone })
+          .then((r) => [b.bookingId, r.booking] as const)
+          .catch(() => [b.bookingId, "missing" as const] as const),
+      ),
+    ).then((entries) => {
+      if (!cancelled) setResults(Object.fromEntries(entries));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [saved]);
+
+  if (saved.length === 0) {
+    return <p className="card px-6 py-10 text-center text-sm text-muted">{t("history.empty")}</p>;
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      {saved.map((b) => {
+        const r = results[b.bookingId];
+        const open = openId === b.bookingId;
+        return (
+          <article key={b.bookingId} className="card flex flex-col gap-3 p-4">
+            <header className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="font-mono text-sm font-semibold text-ink">{b.bookingId}</p>
+                {r && r !== "missing" && (
+                  <p className="mt-0.5 text-xs text-muted">
+                    {formatYmd(r.arrivalDate, lang)} · {getSlot(r.arrivalSlot as SlotId).label}
+                  </p>
+                )}
+              </div>
+              {r === undefined ? (
+                <span className="text-xs text-muted">{t("track.checking")}</span>
+              ) : r === "missing" ? (
+                <span className="text-xs text-muted">{t("err.TRACK_NOT_FOUND")}</span>
+              ) : (
+                <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset ${STATUS_STYLE[r.status]}`}>
+                  {t(`status.family.${r.status}`)}
+                </span>
+              )}
+            </header>
+
+            {r && r !== "missing" && (
+              <>
+                <button type="button" onClick={() => setOpenId(open ? null : b.bookingId)} className="btn btn-secondary w-full text-sm">
+                  {open ? t("history.hide") : t("history.view")}
+                </button>
+                {open && <ResultCard result={r} phone={b.phone} />}
+              </>
+            )}
+          </article>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Enquiries sent from this device. Only their current status is fetched; contact details are never returned. */
+function HistoryEnquiries() {
+  const { t, lang } = useLanguage();
+  const saved = useSavedEnquiries();
+  const [statuses, setStatuses] = useState<Record<string, EnquiryStatus | "UNKNOWN">>({});
+
+  useEffect(() => {
+    if (saved.length === 0) return;
+    let cancelled = false;
+    postJson<{ statuses: Record<string, EnquiryStatus | "UNKNOWN"> }>("/api/enquiries/status", {
+      ids: saved.map((e) => e.enquiryId),
+    })
+      .then((res) => {
+        if (!cancelled) setStatuses(res.statuses);
+      })
+      .catch(() => {
+        // Leave statuses empty; the list still shows the enquiries.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [saved]);
+
+  if (saved.length === 0) {
+    return <p className="card px-6 py-10 text-center text-sm text-muted">{t("history.emptyEnq")}</p>;
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      {saved.map((e: SavedEnquiry) => {
+        const status = statuses[e.enquiryId];
+        return (
+          <article key={e.enquiryId} className="card flex flex-col gap-3 p-4">
+            <header className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="font-mono text-sm font-semibold text-ink">{e.enquiryId}</p>
+                <p className="mt-0.5 text-xs text-muted">
+                  {t(`enq.cat.${e.category as EnquiryCategory}`)} · {formatYmd(e.at.slice(0, 10), lang)}
+                </p>
+              </div>
+              {status && status !== "UNKNOWN" && (
+                <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset ${ENQUIRY_STYLE[status]}`}>
+                  {t(`enq.status.${status}`)}
+                </span>
+              )}
+            </header>
+            <p className="whitespace-pre-line text-sm leading-relaxed text-ink">{e.message}</p>
+          </article>
+        );
+      })}
+    </div>
+  );
+}
+
+function ResultCard({ result, phone }: { result: TrackResult; phone: string }) {
+  const { t, tError, lang } = useLanguage();
   const slot = getSlot(result.arrivalSlot as SlotId);
   const isRemoved = result.status === "REMOVED";
-  const saved = useSavedBookingIds();
-  const alreadySaved = saved.includes(result.bookingId);
+  const canAskToCancel = (result.status === "RECEIVED" || result.status === "CONFIRMED") && !isRemoved;
+
+  const [pending, setPending] = useState(Boolean(result.cancelRequestPending));
+  const [formOpen, setFormOpen] = useState(false);
+  const [reason, setReason] = useState<FamilyCancelReason | "">("");
+  const [note, setNote] = useState("");
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
+
+  const needsNote = reason === "OTHER";
+  const canSend = reason !== "" && (!needsNote || note.trim().length > 0) && !sending;
+
+  async function sendRequest() {
+    if (!canSend) return;
+    setSending(true);
+    setCancelError(null);
+    try {
+      await postJson("/api/track/cancel-request", {
+        bookingId: result.bookingId,
+        phone,
+        reason,
+        note: note.trim(),
+      });
+      setPending(true);
+      setSent(true);
+      setFormOpen(false);
+    } catch (err) {
+      setCancelError(tError(err instanceof ApiError ? err.code : "generic"));
+    } finally {
+      setSending(false);
+    }
+  }
 
   return (
     <section className="card flex flex-col gap-5 p-5" aria-live="polite">
@@ -169,6 +374,12 @@ function ResultCard({
         </p>
       )}
 
+      {pending && (
+        <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-medium leading-relaxed text-amber-900">
+          {t("cancelReq.pending")}
+        </p>
+      )}
+
       <dl className="grid grid-cols-2 gap-4 text-sm">
         <div className="col-span-2">
           <dt className="text-[11px] font-medium uppercase tracking-wide text-muted">{t("track.package")}</dt>
@@ -180,9 +391,7 @@ function ResultCard({
         {result.addOns.length > 0 && (
           <div className="col-span-2">
             <dt className="text-[11px] font-medium uppercase tracking-wide text-muted">{t("admin.addOns")}</dt>
-            <dd className="mt-0.5 text-ink">
-              {result.addOns.map((id: AddOnId) => t(`addon.${id}.name`)).join(", ")}
-            </dd>
+            <dd className="mt-0.5 text-ink">{result.addOns.map((id: AddOnId) => t(`addon.${id}.name`)).join(", ")}</dd>
           </div>
         )}
         <div>
@@ -238,18 +447,72 @@ function ResultCard({
         </ol>
       </div>
 
-      <div className="flex flex-col gap-2 border-t border-line-soft pt-4">
-        {!alreadySaved ? (
-          <button type="button" onClick={() => saveBookingId(result.bookingId)} className="btn btn-secondary w-full">
-            {t("track.save")}
-          </button>
-        ) : (
-          <p className="text-center text-xs font-medium text-green-700">{t("track.saved")}</p>
-        )}
-        <button type="button" onClick={onAnother} className="btn btn-secondary w-full">
-          {t("track.again")}
-        </button>
-      </div>
+      {canAskToCancel && !pending && (
+        <div className="flex flex-col gap-3 border-t border-line-soft pt-4">
+          {!formOpen ? (
+            <button type="button" onClick={() => setFormOpen(true)} className="btn btn-danger w-full">
+              {t("cancelReq.button")}
+            </button>
+          ) : (
+            <div className="flex flex-col gap-3">
+              <div>
+                <p className="text-sm font-semibold text-ink">{t("cancelReq.title")}</p>
+                <p className="mt-1 text-xs text-muted">{t("cancelReq.sub")}</p>
+              </div>
+              <fieldset className="flex flex-col gap-2">
+                <legend className="sr-only">{t("cancelReq.title")}</legend>
+                {FAMILY_CANCEL_REASONS.map((code) => (
+                  <label
+                    key={code}
+                    className={`flex cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-3 text-sm ${
+                      reason === code ? "border-brand bg-brand-soft/50 text-ink" : "border-line-soft bg-white text-ink"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="cancel-reason"
+                      value={code}
+                      checked={reason === code}
+                      onChange={() => setReason(code)}
+                      className="h-4 w-4 accent-[#B45309]"
+                    />
+                    {t(`cancelReq.reason.${code}`)}
+                  </label>
+                ))}
+              </fieldset>
+              {needsNote && (
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-xs font-medium text-muted">{t("cancelReq.noteLabel")}</span>
+                  <textarea
+                    rows={3}
+                    maxLength={500}
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    className="field min-h-20 resize-y py-2.5"
+                  />
+                </label>
+              )}
+              {cancelError && (
+                <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-800">
+                  {cancelError}
+                </p>
+              )}
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => setFormOpen(false)} disabled={sending} className="btn btn-secondary">
+                  {t("admin.cancel")}
+                </button>
+                <button type="button" onClick={sendRequest} disabled={!canSend} className="btn btn-danger">
+                  <Send className="h-4 w-4" aria-hidden="true" />
+                  {sending ? t("admin.deleting") : t("cancelReq.submit")}
+                </button>
+              </div>
+            </div>
+          )}
+          {sent && !pending && <p className="text-xs font-medium text-green-700">{t("cancelReq.sent")}</p>}
+        </div>
+      )}
+
+      <p className="text-center text-xs font-medium text-green-700">{t("track.saved")}</p>
     </section>
   );
 }

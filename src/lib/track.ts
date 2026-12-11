@@ -5,7 +5,7 @@ export type FamilyStatus = "RECEIVED" | "CONFIRMED" | "COMPLETED" | "CANCELLED" 
 
 export interface TimelineEntry {
   at: string;
-  kind: "RECEIVED" | "CONFIRMED" | "COMPLETED" | "CANCELLED" | "REMOVED" | "ADVANCE";
+  kind: "RECEIVED" | "CONFIRMED" | "COMPLETED" | "CANCELLED" | "REMOVED" | "ADVANCE" | "CANCEL_REQUESTED" | "CANCEL_DECLINED";
   amount?: number;
   reason?: ReasonCode;
   note?: string; // only ever set when the reason is OTHER
@@ -22,5 +22,6 @@ export interface TrackResult {
   advancePaid: number;
   reason?: ReasonCode;
   note?: string;
+  cancelRequestPending?: boolean; // a family cancellation request is waiting for the coordinator
   timeline: TimelineEntry[];
 }

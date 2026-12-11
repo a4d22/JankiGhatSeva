@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
 import { REASON_CODES, type ReasonCode } from "@/lib/catalog";
+import { useOverlayBack } from "@/lib/overlay-back";
 
 export type ReasonMode = "cancel" | "remove";
 
@@ -24,6 +25,8 @@ export function ReasonDialog({ open, mode, bookingId, bookerName, busy, onConfir
   const { t } = useLanguage();
   const [reason, setReason] = useState<ReasonCode | "">("");
   const [note, setNote] = useState("");
+  // Device Back closes this dialog instead of leaving the app.
+  useOverlayBack(open, onCancel);
 
   // The parent mounts this dialog fresh each time, so the fields always start empty.
   useEffect(() => {

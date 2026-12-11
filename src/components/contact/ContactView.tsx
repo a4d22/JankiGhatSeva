@@ -7,6 +7,7 @@ import { SiteHeader } from "@/components/Header";
 import { ApiError, postJson } from "@/lib/client-api";
 import { ENQUIRY_CATEGORIES, type EnquiryCategory } from "@/lib/catalog";
 import { MAX_ENQUIRY_MESSAGE } from "@/lib/contact-validation";
+import { rememberEnquiry } from "@/lib/saved-bookings";
 import { MAX_NAME_LENGTH, isValidIndianMobile, normalizeIndianMobile } from "@/lib/validation";
 
 /** Optional public contact details, set in .env.local / Amplify. Buttons are hidden when unset. */
@@ -37,11 +38,18 @@ export function ContactView() {
     setBusy(true);
     setError(null);
     try {
-      await postJson("/api/enquiries", {
+      const res = await postJson<{ enquiryId: string }>("/api/enquiries", {
         category,
         name: name.trim(),
         phone: phoneNormalized,
         message: message.trim(),
+      });
+      // Keep it in this device's history (ID, category and message only).
+      rememberEnquiry({
+        enquiryId: res.enquiryId,
+        category,
+        message: message.trim(),
+        at: new Date().toISOString(),
       });
       setSent(true);
       setMessage("");

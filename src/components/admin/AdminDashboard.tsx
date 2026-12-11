@@ -13,10 +13,12 @@ import type { Booking } from "@/lib/booking";
 import type { ReasonCode } from "@/lib/catalog";
 import { addDays, formatRupees, istToday, isValidYmd } from "@/lib/time";
 import { useNow } from "@/lib/use-now";
+import { useHistoryView } from "@/lib/history-view";
 
 type Filter = "today" | "tomorrow" | "all" | "date";
 type AuthState = "checking" | "login" | "ready";
 type View = "bookings" | "enquiries";
+const VIEWS: readonly View[] = ["bookings", "enquiries"];
 
 interface ListResponse {
   bookings: Booking[];
@@ -34,7 +36,7 @@ export function AdminDashboard() {
   const now = useNow();
 
   const [auth, setAuth] = useState<AuthState>("checking");
-  const [view, setView] = useState<View>("bookings");
+  const [view, goView] = useHistoryView<View>("bookings", VIEWS);
   const [filter, setFilter] = useState<Filter>("today");
   const [customDate, setCustomDate] = useState("");
   const [search, setSearch] = useState("");
@@ -202,7 +204,7 @@ export function AdminDashboard() {
             type="button"
             role="tab"
             aria-selected={view === value}
-            onClick={() => setView(value)}
+            onClick={() => goView(value)}
             className={`flex-1 rounded-lg px-3 py-2 text-sm font-medium transition-all ${
               view === value ? "bg-white text-ink shadow-sm" : "text-muted hover:text-ink"
             }`}

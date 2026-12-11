@@ -13,6 +13,8 @@ import { getSlot, RECOMMENDED_PACKAGE, type AddOnId, type Gender, type PackageId
 import type { Booking } from "@/lib/booking";
 import { isSlotPast, istToday } from "@/lib/time";
 import { useNow } from "@/lib/use-now";
+import { useHistoryView } from "@/lib/history-view";
+import { rememberBooking } from "@/lib/saved-bookings";
 
 export interface WizardForm {
   arrivalDate: string;
@@ -44,13 +46,16 @@ const EMPTY_FORM: WizardForm = {
   email: "",
 };
 
-type Step = 1 | 2 | 3;
+type StepView = "schedule" | "details" | "done";
+const STEP_VIEWS: readonly StepView[] = ["schedule", "details", "done"];
+const STEP_NUMBER: Record<StepView, 1 | 2 | 3> = { schedule: 1, details: 2, done: 3 };
 
 export function BookingWizard() {
   const { tError } = useLanguage();
   const now = useNow();
 
-  const [step, setStep] = useState<Step>(1);
+  // Each step has its own history entry, so the device Back button returns to the previous step.
+  const [step, goStep] = useHistoryView<StepView>("schedule", STEP_VIEWS);
   const [form, setForm] = useState<WizardForm>(EMPTY_FORM);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -83,7 +88,7 @@ export function BookingWizard() {
     if (otpRequired && !form.verificationToken) return;
     if (!arrivalSlot) {
       setError(tError("SLOT_PASSED"));
-      setStep(1);
+      goStep("schedule");
       return;
     }
     setSubmitting(true);
@@ -104,14 +109,16 @@ export function BookingWizard() {
         email: form.email.trim() || undefined,
       });
       setBooking(res.booking);
-      setStep(3);
+      // Remember it on this device so the family's history fills in automatically.
+      rememberBooking(res.booking.bookingId, res.booking.phone);
+      goStep("done");
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
       const code = err instanceof ApiError ? err.code : "generic";
       if (code === "VERIFICATION_REQUIRED") {
         // Token expired: send the user back to re-verify their phone.
         patch({ verificationToken: null, verifiedPhone: null });
-        setStep(2);
+        goStep("details");
       }
       setError(tError(code));
     } finally {
@@ -123,15 +130,17 @@ export function BookingWizard() {
     setForm(EMPTY_FORM);
     setBooking(null);
     setError(null);
-    setStep(1);
+    goStep("schedule");
   }
+
+  const current = STEP_NUMBER[step];
 
   return (
     <>
       <SiteHeader />
-      <main className={`mx-auto flex w-full max-w-lg flex-col gap-4 px-4 pt-5 ${step === 1 ? "pb-40" : "pb-12"}`}>
-        {step === 1 && <HeroBanner otpRequired={otpRequired} />}
-        <StepIndicator current={step} />
+      <main className={`mx-auto flex w-full max-w-lg flex-col gap-4 px-4 pt-5 ${step === "schedule" ? "pb-40" : "pb-12"}`}>
+        {step === "schedule" && <HeroBanner otpRequired={otpRequired} />}
+        <StepIndicator current={current} />
 
         {error && (
           <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-800">
@@ -139,19 +148,19 @@ export function BookingWizard() {
           </div>
         )}
 
-        {step === 1 && (
+        {step === "schedule" && (
           <ScheduleStep
             form={scheduleForm}
             now={now}
             onChange={patch}
             onContinue={() => {
               setError(null);
-              setStep(2);
+              goStep("details");
             }}
           />
         )}
 
-        {step === 2 && (
+        {step === "details" && (
           <DetailsStep
             otpRequired={otpRequired}
             form={form}
@@ -159,22 +168,22 @@ export function BookingWizard() {
             submitting={submitting}
             onBack={() => {
               setError(null);
-              setStep(1);
+              goStep("schedule");
             }}
             onSubmit={submitBooking}
             onError={setError}
           />
         )}
 
-        {step === 3 && booking && <ConfirmationStep booking={booking} onNewBooking={startOver} />}
+        {step === "done" && booking && <ConfirmationStep booking={booking} onNewBooking={startOver} />}
       </main>
     </>
   );
 }
 
-function StepIndicator({ current }: { current: Step }) {
+function StepIndicator({ current }: { current: 1 | 2 | 3 }) {
   const { t } = useLanguage();
-  const steps: Step[] = [1, 2, 3];
+  const steps: (1 | 2 | 3)[] = [1, 2, 3];
   return (
     <ol className="grid grid-cols-3 gap-2" aria-label="Progress">
       {steps.map((s) => {

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Copy, Phone, ShieldCheck, ShieldAlert, Trash2 } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
 import { BOOKING_STATUSES, getSlot, PACKAGE_PRICE, type BookingStatus } from "@/lib/catalog";
-import { ApiError, patchJson } from "@/lib/client-api";
+import { ApiError, patchJson, postJson } from "@/lib/client-api";
 import type { Booking } from "@/lib/booking";
 import { formatRupees, formatYmd } from "@/lib/time";
 
@@ -44,6 +44,8 @@ export function BookingCard({ booking, onUpdated, onError, onRequestCancel, onRe
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [decisionNote, setDecisionNote] = useState("");
+  const [confirmApprove, setConfirmApprove] = useState(false);
 
   const slot = getSlot(booking.arrivalSlot);
   const hasRoomInquiry = booking.addOns.includes("janki_niwas_room");
@@ -62,6 +64,25 @@ export function BookingCard({ booking, onUpdated, onError, onRequestCancel, onRe
       setAdvance(String(res.booking.advancePaid));
       setNotes(res.booking.coordinatorNotes);
       setSaved(true);
+    } catch (err) {
+      onError(tError(err instanceof ApiError ? err.code : "generic"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Approve cancels the booking; decline keeps it open. Either way the family's request is cleared. */
+  async function decide(decision: "approve" | "decline") {
+    setBusy(true);
+    onError(null);
+    try {
+      const res = await postJson<{ booking: Booking }>(
+        `/api/admin/bookings/${encodeURIComponent(booking.bookingId)}/cancel-request`,
+        { decision, note: decisionNote.trim() },
+      );
+      onUpdated(res.booking);
+      setDecisionNote("");
+      setConfirmApprove(false);
     } catch (err) {
       onError(tError(err instanceof ApiError ? err.code : "generic"));
     } finally {
@@ -160,6 +181,42 @@ export function BookingCard({ booking, onUpdated, onError, onRequestCancel, onRe
             <dd className="text-lg font-semibold text-ink">{formatRupees(booking.estimatedTotal, lang)}</dd>
           </div>
         </dl>
+
+        {/* The family has asked to cancel: the coordinator decides here */}
+        {booking.cancelRequest && (
+          <div className="flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
+            <p className="text-xs font-semibold text-amber-900">{t("cancelReq.adminTitle")}</p>
+            <p className="text-sm text-ink">{t(`cancelReq.reason.${booking.cancelRequest.reason}`)}</p>
+            {booking.cancelRequest.note && (
+              <p className="whitespace-pre-line text-sm text-ink">{booking.cancelRequest.note}</p>
+            )}
+            <p className="text-[11px] text-muted">{t("cancelReq.adminHint")}</p>
+            <label className="flex flex-col gap-1.5">
+              <span className={label}>{t("cancelReq.decisionNote")}</span>
+              <textarea
+                rows={2}
+                maxLength={500}
+                value={decisionNote}
+                onChange={(e) => setDecisionNote(e.target.value)}
+                className="field min-h-11 resize-y py-2.5"
+              />
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" disabled={busy} onClick={() => decide("decline")} className="btn btn-secondary min-h-10 text-xs">
+                {t("cancelReq.decline")}
+              </button>
+              {confirmApprove ? (
+                <button type="button" disabled={busy} onClick={() => decide("approve")} className="btn bg-danger min-h-10 text-xs text-white hover:bg-red-800">
+                  {t("cancelReq.approveConfirm")}
+                </button>
+              ) : (
+                <button type="button" disabled={busy} onClick={() => setConfirmApprove(true)} className="btn btn-danger min-h-10 text-xs">
+                  {t("cancelReq.approve")}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Status: choosing Cancelled asks for a reason first */}
         <div className="flex flex-col gap-2">
