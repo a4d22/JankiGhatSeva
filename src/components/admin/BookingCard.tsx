@@ -145,7 +145,7 @@ export function BookingCard({ booking, onUpdated, onError, onRequestDelete }: Pr
         {/* Status */}
         <div className="flex flex-col gap-2">
           <p className={label}>{t("admin.setStatus")}</p>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
             {BOOKING_STATUSES.map((s) => {
               const active = booking.status === s;
               return (
@@ -155,7 +155,7 @@ export function BookingCard({ booking, onUpdated, onError, onRequestDelete }: Pr
                   disabled={busy || active}
                   aria-pressed={active}
                   onClick={() => save({ status: s })}
-                  className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-colors disabled:cursor-default ${
+                  className={`rounded-full border px-3 py-1.5 text-center text-xs font-medium transition-colors disabled:cursor-default ${
                     active ? STATUS_ACTIVE[s] : "border-line bg-white text-ink hover:bg-stone-50"
                   }`}
                 >
