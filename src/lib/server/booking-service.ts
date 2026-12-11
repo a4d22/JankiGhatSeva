@@ -91,3 +91,10 @@ export async function createBooking(
 export async function updateBooking(bookingId: string, patch: Omit<BookingPatch, "updatedAt">): Promise<Booking | null> {
   return getBookingStore().update(bookingId, { ...patch, updatedAt: new Date().toISOString() });
 }
+
+/** Permanently removes a booking. There is no undo. */
+export async function deleteBooking(bookingId: string): Promise<boolean> {
+  const deleted = await getBookingStore().delete(bookingId);
+  if (deleted) console.info(`[booking] deleted ${bookingId}`);
+  return deleted;
+}

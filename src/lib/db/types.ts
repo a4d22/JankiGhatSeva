@@ -20,4 +20,6 @@ export interface BookingStore {
   listAll(): Promise<Booking[]>;
   /** Returns the updated booking, or null if it does not exist. */
   update(bookingId: string, patch: BookingPatch): Promise<Booking | null>;
+  /** Returns true if a booking was deleted, false if it did not exist. */
+  delete(bookingId: string): Promise<boolean>;
 }

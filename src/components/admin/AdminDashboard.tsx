@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { LogOut, RefreshCw, Search } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
 import { LanguageToggle } from "@/components/Header";
+import { LogoMark } from "@/components/LogoMark";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { BookingCard } from "@/components/admin/BookingCard";
-import { ApiError, getJson, postJson } from "@/lib/client-api";
+import { ApiError, deleteJson, getJson, postJson } from "@/lib/client-api";
 import type { Booking } from "@/lib/booking";
-import { addDays, formatYmd, istToday, isValidYmd } from "@/lib/time";
+import { addDays, formatRupees, istToday, isValidYmd } from "@/lib/time";
 import { useNow } from "@/lib/use-now";
 
 type Filter = "today" | "tomorrow" | "all" | "date";
@@ -19,7 +21,7 @@ interface ListResponse {
 }
 
 export function AdminDashboard() {
-  const { t, tError } = useLanguage();
+  const { t, tError, lang } = useLanguage();
   const now = useNow();
 
   const [auth, setAuth] = useState<AuthState>("checking");
@@ -32,6 +34,19 @@ export function AdminDashboard() {
   const [storage, setStorage] = useState<ListResponse["storage"] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<Booking | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const stats = useMemo(
+    () => ({
+      total: bookings.length,
+      pending: bookings.filter((b) => b.status === "NEW_PENDING_CALL").length,
+      confirmed: bookings.filter((b) => b.status === "CONFIRMED_ADVANCE_PAID").length,
+      advance: bookings.reduce((sum, b) => sum + (b.advancePaid || 0), 0),
+    }),
+    [bookings],
+  );
 
   const today = now ? istToday(now) : null;
   const dateParam =
@@ -103,10 +118,28 @@ export function AdminDashboard() {
     setBookings((list) => list.map((b) => (b.bookingId === updated.bookingId ? updated : b)));
   }
 
+  async function confirmDelete() {
+    if (!pendingDelete) return;
+    const target = pendingDelete;
+    setDeleting(true);
+    setError(null);
+    try {
+      await deleteJson(`/api/admin/bookings/${encodeURIComponent(target.bookingId)}`);
+      setBookings((list) => list.filter((b) => b.bookingId !== target.bookingId));
+      setNotice(t("admin.deleted"));
+      window.setTimeout(() => setNotice(null), 3000);
+    } catch (err) {
+      setError(tError(err instanceof ApiError ? err.code : "generic"));
+    } finally {
+      setDeleting(false);
+      setPendingDelete(null);
+    }
+  }
+
   if (auth === "checking") {
     return (
       <Shell>
-        <p className="py-16 text-center text-muted">{t("admin.loading")}</p>
+        <p className="py-16 text-center text-sm text-muted">{t("admin.loading")}</p>
       </Shell>
     );
   }
@@ -119,40 +152,60 @@ export function AdminDashboard() {
     );
   }
 
-  const chip = (active: boolean) =>
-    `min-h-12 flex-1 rounded-xl border-2 px-3 text-base font-bold transition-colors ${
-      active ? "border-brand bg-brand text-white" : "border-line bg-white text-ink"
-    }`;
-
   return (
     <Shell>
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-ink">{t("admin.title")}</h1>
-          <p className="text-sm text-muted">{t("admin.subtitle")}</p>
-        </div>
-        <LanguageToggle />
-      </div>
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title={t("admin.deleteTitle")}
+        message={
+          pendingDelete
+            ? t("admin.deleteBody", { id: pendingDelete.bookingId, name: pendingDelete.bookerName })
+            : ""
+        }
+        confirmLabel={deleting ? t("admin.deleting") : t("admin.deleteConfirm")}
+        cancelLabel={t("admin.cancel")}
+        busy={deleting}
+        onConfirm={confirmDelete}
+        onCancel={() => setPendingDelete(null)}
+      />
+
+      {/* Stats */}
+      <section className="grid grid-cols-2 gap-3 sm:grid-cols-4" aria-label={t("admin.title")}>
+        <Stat label={t("admin.stat.total")} value={String(stats.total)} />
+        <Stat label={t("admin.stat.new")} value={String(stats.pending)} tone="amber" />
+        <Stat label={t("admin.stat.confirmed")} value={String(stats.confirmed)} tone="green" />
+        <Stat label={t("admin.stat.advance")} value={formatRupees(stats.advance, lang)} />
+      </section>
 
       {storage === "local" && (
-        <p className="rounded-xl bg-amber-100 px-4 py-2 text-sm font-semibold text-amber-900">{t("admin.localStore")}</p>
+        <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-900">
+          {t("admin.localStore")}
+        </p>
       )}
 
       {/* Filters */}
-      <div className="flex flex-col gap-3">
-        <div className="grid grid-cols-4 gap-2">
-          <button type="button" className={chip(filter === "today")} onClick={() => setFilter("today")}>
-            {t("admin.filter.today")}
-          </button>
-          <button type="button" className={chip(filter === "tomorrow")} onClick={() => setFilter("tomorrow")}>
-            {t("admin.filter.tomorrow")}
-          </button>
-          <button type="button" className={chip(filter === "all")} onClick={() => setFilter("all")}>
-            {t("admin.filter.all")}
-          </button>
-          <button type="button" className={chip(filter === "date")} onClick={() => setFilter("date")}>
-            {t("admin.filter.date")}
-          </button>
+      <section className="card flex flex-col gap-3 p-3">
+        <div role="group" aria-label={t("admin.filter.all")} className="flex rounded-xl bg-stone-100 p-1">
+          {(
+            [
+              ["today", t("admin.filter.today")],
+              ["tomorrow", t("admin.filter.tomorrow")],
+              ["all", t("admin.filter.all")],
+              ["date", t("admin.filter.date")],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={filter === value}
+              onClick={() => setFilter(value)}
+              className={`flex-1 rounded-lg px-2 py-2 text-sm font-medium transition-all ${
+                filter === value ? "bg-white text-ink shadow-sm" : "text-muted hover:text-ink"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
         </div>
 
         {filter === "date" && (
@@ -161,74 +214,104 @@ export function AdminDashboard() {
             aria-label={t("admin.filter.date")}
             value={customDate}
             onChange={(e) => setCustomDate(e.target.value)}
-            className="min-h-14 w-full rounded-xl border-2 border-line bg-white px-4 text-lg"
+            className="field"
           />
-        )}
-
-        {dateParam && dateParam !== "all" && (
-          <p className="text-sm font-semibold text-muted">{formatYmd(dateParam, "en")}</p>
         )}
 
         <div className="flex gap-2">
           <label className="relative flex-1">
             <span className="sr-only">{t("admin.search")}</span>
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-muted" aria-hidden="true" />
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" />
             <input
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t("admin.search")}
-              className="min-h-14 w-full rounded-xl border-2 border-line bg-white pl-11 pr-4 text-base focus:border-brand focus:outline-none"
+              className="field pl-10"
             />
           </label>
           <button
             type="button"
             onClick={refresh}
             aria-label={t("admin.refresh")}
-            className="flex min-h-14 w-14 shrink-0 items-center justify-center rounded-xl border-2 border-line bg-white text-ink"
+            className="btn btn-secondary w-12 shrink-0 px-0"
           >
-            <RefreshCw className={`h-5 w-5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
+            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
           </button>
         </div>
-      </div>
+      </section>
 
       {error && (
-        <div role="alert" className="rounded-xl border-2 border-red-300 bg-red-50 px-4 py-3 font-medium text-red-800">
+        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-800">
           {error}
         </div>
       )}
 
-      <div className="flex items-center justify-between">
-        <p className="text-sm font-semibold text-muted">{t("admin.count", { n: bookings.length })}</p>
-        <button
-          type="button"
-          onClick={signOut}
-          className="flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-semibold text-brand"
-        >
-          <LogOut className="h-4 w-4" aria-hidden="true" />
+      <div className="flex items-center justify-between px-1">
+        <p className="text-xs font-medium text-muted">{t("admin.count", { n: bookings.length })}</p>
+        <button type="button" onClick={signOut} className="btn btn-secondary min-h-9 px-3 text-xs">
+          <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
           {t("admin.signOut")}
         </button>
       </div>
 
-      {/* Cards */}
       <div className="flex flex-col gap-4">
         {!loading && bookings.length === 0 && (
-          <p className="rounded-2xl border border-dashed border-line bg-white p-8 text-center text-muted">
-            {t("admin.empty")}
-          </p>
+          <p className="card px-6 py-12 text-center text-sm text-muted">{t("admin.empty")}</p>
         )}
         {bookings.map((b) => (
-          <BookingCard key={b.bookingId} booking={b} onUpdated={onUpdated} onError={setError} />
+          <BookingCard
+            key={b.bookingId}
+            booking={b}
+            onUpdated={onUpdated}
+            onError={setError}
+            onRequestDelete={setPendingDelete}
+          />
         ))}
       </div>
+
+      {notice && (
+        <div
+          role="status"
+          className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-full bg-ink px-5 py-2.5 text-sm font-medium text-white shadow-lg"
+        >
+          {notice}
+        </div>
+      )}
     </Shell>
   );
 }
 
 function Shell({ children }: { children: ReactNode }) {
+  const { t } = useLanguage();
   return (
     <div className="min-h-screen">
-      <main className="mx-auto flex w-full max-w-lg flex-col gap-5 px-4 py-6">{children}</main>
+      <header className="sticky top-0 z-30 border-b border-line-soft bg-white/85 backdrop-blur-md">
+        <div className="mx-auto flex max-w-2xl items-center justify-between gap-3 px-4 py-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <LogoMark className="h-9 w-9 shrink-0" />
+            <div className="min-w-0">
+              <h1 className="truncate text-base font-semibold tracking-tight text-ink">{t("admin.title")}</h1>
+              <p className="truncate text-xs text-muted">{t("admin.subtitle")}</p>
+            </div>
+          </div>
+          <LanguageToggle />
+        </div>
+      </header>
+      <main className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-4 py-6">{children}</main>
+    </div>
+  );
+}
+
+function Stat({ label, value, tone }: { label: string; value: string; tone?: "amber" | "green" }) {
+  const dot = tone === "amber" ? "bg-amber-400" : tone === "green" ? "bg-green-600" : "bg-stone-400";
+  return (
+    <div className="card p-4">
+      <p className="flex items-center gap-2 text-xs font-medium text-muted">
+        <span className={`h-2 w-2 rounded-full ${dot}`} aria-hidden="true" />
+        {label}
+      </p>
+      <p className="mt-2 text-xl font-semibold tracking-tight text-ink">{value}</p>
     </div>
   );
 }
@@ -257,41 +340,37 @@ function LoginForm({ onSuccess }: { onSuccess: () => void }) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-4 rounded-2xl border border-line bg-white p-6">
-      <div className="flex items-start justify-between gap-3">
+    <div className="mx-auto flex w-full max-w-sm flex-col items-center gap-6 pt-10">
+      <LogoMark className="h-16 w-16" />
+      <form onSubmit={handleSubmit} className="card flex w-full flex-col gap-4 p-6">
         <div>
-          <h1 className="text-xl font-bold text-ink">{t("admin.title")}</h1>
-          <p className="text-sm text-muted">{t("admin.subtitle")}</p>
+          <h1 className="text-lg font-semibold tracking-tight text-ink">{t("admin.title")}</h1>
+          <p className="text-xs text-muted">{t("admin.subtitle")}</p>
         </div>
-        <LanguageToggle />
-      </div>
 
-      <label htmlFor="admin-password" className="text-sm font-semibold text-muted">
-        {t("admin.password")}
-      </label>
-      <input
-        id="admin-password"
-        type="password"
-        autoComplete="current-password"
-        value={password}
-        onChange={(e) => setPassword(e.target.value)}
-        className="min-h-14 w-full rounded-xl border-2 border-line px-4 text-lg focus:border-brand focus:outline-none"
-        required
-      />
+        <label htmlFor="admin-password" className="text-xs font-medium text-muted">
+          {t("admin.password")}
+        </label>
+        <input
+          id="admin-password"
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          className="field"
+          required
+        />
 
-      {error && (
-        <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 font-medium text-red-800">
-          {error}
-        </p>
-      )}
+        {error && (
+          <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-medium text-red-800">
+            {error}
+          </p>
+        )}
 
-      <button
-        type="submit"
-        disabled={busy || !password}
-        className="min-h-14 rounded-xl bg-brand text-lg font-bold text-white disabled:bg-stone-300 disabled:text-stone-600"
-      >
-        {busy ? t("admin.signingIn") : t("admin.signIn")}
-      </button>
-    </form>
+        <button type="submit" disabled={busy || !password} className="btn btn-primary w-full">
+          {busy ? t("admin.signingIn") : t("admin.signIn")}
+        </button>
+      </form>
+    </div>
   );
 }

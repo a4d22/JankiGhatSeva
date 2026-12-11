@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* Palette: warm stone background, saffron/amber primary, dark slate text (high contrast). */
+/* Design tokens: warm stone surfaces, saffron-brown brand, slate text. */
 @theme inline {
   --color-paper: #fafaf9;
   --color-ink: #1c1917;
@@ -9,7 +9,94 @@
   --color-brand-soft: #fef3c7;
   --color-muted: #57534e;
   --color-line: #d6d3d1;
+  --color-line-soft: #ebe8e4;
+  --color-danger: #b91c1c;
+  --color-success: #15803d;
   --font-sans: system-ui, -apple-system, "Segoe UI", "Nirmala UI", "Noto Sans Devanagari", "Mangal", Arial, sans-serif;
+  --shadow-card: 0 1px 2px rgb(28 25 23 / 0.04), 0 6px 20px rgb(28 25 23 / 0.05);
+}
+
+/* Reusable building blocks. Keep these small so every screen looks the same. */
+@layer components {
+  .card {
+    border-radius: 1.25rem;
+    border: 1px solid var(--color-line-soft);
+    background: #ffffff;
+    box-shadow: var(--shadow-card);
+  }
+
+  .field {
+    min-height: 3rem;
+    width: 100%;
+    border-radius: 0.875rem;
+    border: 1px solid var(--color-line);
+    background: #ffffff;
+    padding: 0 1rem;
+    font-size: 1rem;
+    color: var(--color-ink);
+    transition: border-color 150ms, box-shadow 150ms;
+  }
+  .field::placeholder {
+    color: #a8a29e;
+  }
+  .field:focus {
+    outline: none;
+    border-color: var(--color-brand);
+    box-shadow: 0 0 0 4px rgb(180 83 9 / 0.14);
+  }
+  .field:disabled {
+    background: #f5f5f4;
+    color: #78716c;
+  }
+
+  .btn {
+    display: inline-flex;
+    min-height: 3rem;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 0.875rem;
+    padding: 0 1.25rem;
+    font-size: 1rem;
+    font-weight: 600;
+    transition: background-color 150ms, color 150ms, border-color 150ms, opacity 150ms;
+  }
+  .btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+  .btn-primary {
+    background: var(--color-brand);
+    color: #ffffff;
+    box-shadow: 0 1px 2px rgb(146 64 14 / 0.25);
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: var(--color-brand-dark);
+  }
+  .btn-secondary {
+    border: 1px solid var(--color-line);
+    background: #ffffff;
+    color: var(--color-ink);
+  }
+  .btn-secondary:hover:not(:disabled) {
+    background: #fafaf9;
+  }
+  .btn-danger {
+    border: 1px solid #fecaca;
+    background: #ffffff;
+    color: var(--color-danger);
+  }
+  .btn-danger:hover:not(:disabled) {
+    background: #fef2f2;
+  }
+
+  .eyebrow {
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
 }
 
 html {
@@ -18,9 +105,8 @@ html {
 
 body {
   background-color: var(--color-paper);
-  background-image:
-    radial-gradient(circle at 0% -5%, rgb(253 230 138 / 0.35), transparent 40%),
-    radial-gradient(circle at 100% 0%, rgb(251 191 36 / 0.16), transparent 35%);
+  background-image: radial-gradient(circle at 0% -5%, rgb(253 230 138 / 0.28), transparent 40%),
+    radial-gradient(circle at 100% 0%, rgb(251 191 36 / 0.12), transparent 35%);
   background-attachment: fixed;
   color: var(--color-ink);
   font-family: var(--font-sans);

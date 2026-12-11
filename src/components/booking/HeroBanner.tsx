@@ -59,7 +59,9 @@ export function GhatIllustration({ label, className }: { label: string; classNam
   );
 }
 
-const TRUST_ICONS: { key: "trust.phone" | "trust.phoneOff" | "trust.noPayment" | "trust.callback" | "trust.pricing"; icon: LucideIcon }[] = [
+type TrustKey = "trust.phone" | "trust.phoneOff" | "trust.noPayment" | "trust.callback" | "trust.pricing";
+
+const TRUST_ITEMS: { key: TrustKey; icon: LucideIcon }[] = [
   { key: "trust.phone", icon: ShieldCheck },
   { key: "trust.noPayment", icon: Wallet },
   { key: "trust.callback", icon: Clock },
@@ -68,18 +70,21 @@ const TRUST_ICONS: { key: "trust.phone" | "trust.phoneOff" | "trust.noPayment" |
 
 export function HeroBanner({ otpRequired }: { otpRequired: boolean }) {
   const { t } = useLanguage();
-  const items = TRUST_ICONS.map((item) =>
-    item.key === "trust.phone" && !otpRequired ? { ...item, key: "trust.phoneOff" as const } : item,
+  const items = TRUST_ITEMS.map((item) =>
+    item.key === "trust.phone" && !otpRequired ? { ...item, key: "trust.phoneOff" as TrustKey } : item,
   );
   return (
-    <section className="mb-5 overflow-hidden rounded-3xl border border-line bg-white shadow-sm">
-      <GhatIllustration label={t("hero.alt")} className="block h-auto w-full" />
-      <div className="px-5 pb-5 pt-4">
-        <p className="text-lg font-bold leading-snug text-ink">{t("hero.tagline")}</p>
+    <section className="card overflow-hidden">
+      <GhatIllustration label={t("hero.alt")} className="block h-36 w-full sm:h-44" />
+      <div className="p-5">
+        <h2 className="text-xl font-semibold leading-snug tracking-tight text-ink">{t("hero.tagline")}</h2>
         <p className="mt-1 text-sm text-muted">{t("hero.sub")}</p>
         <ul className="mt-4 grid grid-cols-2 gap-2">
           {items.map(({ key, icon: Icon }) => (
-            <li key={key} className="flex items-center gap-2 rounded-xl bg-stone-50 px-3 py-2 text-xs font-semibold leading-tight text-ink">
+            <li
+              key={key}
+              className="flex items-center gap-2 rounded-xl bg-stone-50 px-3 py-2.5 text-xs font-medium leading-tight text-ink"
+            >
               <Icon className="h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
               {t(key)}
             </li>

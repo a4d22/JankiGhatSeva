@@ -18,52 +18,52 @@ const SUPPORT_PHONE = process.env.NEXT_PUBLIC_SUPPORT_PHONE?.replace(/\s/g, "") 
 export function InfoSections() {
   const { t } = useLanguage();
   return (
-    <div className="flex flex-col gap-5">
-      {/* How it works */}
-      <section aria-labelledby="how-heading" className="rounded-2xl border border-line bg-white p-5">
-        <h2 id="how-heading" className="text-lg font-bold text-ink">
+    <div className="flex flex-col gap-6">
+      <section aria-labelledby="how-heading" className="card p-5">
+        <h2 id="how-heading" className="text-base font-semibold text-ink">
           {t("how.title")}
         </h2>
-        <ol className="mt-3 flex flex-col gap-3">
+        <ol className="mt-4 flex flex-col gap-4">
           {HOW_STEPS.map((key, i) => (
             <li key={key} className="flex items-start gap-3">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand text-sm font-bold text-white">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-soft text-xs font-semibold text-brand-dark">
                 {i + 1}
               </span>
-              <span className="pt-0.5 text-base leading-snug text-ink">{t(key)}</span>
+              <span className="pt-0.5 text-sm leading-relaxed text-ink">{t(key)}</span>
             </li>
           ))}
         </ol>
       </section>
 
-      {/* Documents */}
-      <section aria-labelledby="docs-heading" className="rounded-2xl border border-line bg-white p-5">
-        <h2 id="docs-heading" className="text-lg font-bold text-ink">
+      <section aria-labelledby="docs-heading" className="card p-5">
+        <h2 id="docs-heading" className="text-base font-semibold text-ink">
           {t("docs.title")}
         </h2>
-        <ul className="mt-3 flex flex-col gap-3">
-          <li className="flex items-center gap-3 text-base text-ink">
+        <ul className="mt-4 flex flex-col gap-3">
+          <li className="flex items-center gap-3 text-sm text-ink">
             <FileText className="h-5 w-5 shrink-0 text-brand" aria-hidden="true" />
             {t("docs.death")}
           </li>
-          <li className="flex items-center gap-3 text-base text-ink">
+          <li className="flex items-center gap-3 text-sm text-ink">
             <IdCard className="h-5 w-5 shrink-0 text-brand" aria-hidden="true" />
             {t("docs.id")}
           </li>
         </ul>
-        <p className="mt-3 text-sm text-muted">{t("docs.note")}</p>
+        <p className="mt-4 text-xs leading-relaxed text-muted">{t("docs.note")}</p>
       </section>
 
-      {/* FAQ */}
-      <section aria-labelledby="faq-heading" className="flex flex-col gap-2">
-        <h2 id="faq-heading" className="px-1 text-lg font-bold text-ink">
+      <section aria-labelledby="faq-heading" className="flex flex-col gap-3">
+        <h2 id="faq-heading" className="px-1 text-base font-semibold text-ink">
           {t("faq.title")}
         </h2>
         {FAQ_KEYS.map(({ q, a }) => (
-          <details key={q} className="group rounded-2xl border border-line bg-white px-5 py-4">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-base font-semibold text-ink">
+          <details key={q} className="card group px-5 py-4">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-medium text-ink">
               {t(q)}
-              <ChevronDown className="h-5 w-5 shrink-0 text-muted transition-transform group-open:rotate-180" aria-hidden="true" />
+              <ChevronDown
+                className="h-4 w-4 shrink-0 text-muted transition-transform duration-200 group-open:rotate-180"
+                aria-hidden="true"
+              />
             </summary>
             <p className="mt-3 text-sm leading-relaxed text-muted">{t(a)}</p>
           </details>
@@ -71,11 +71,8 @@ export function InfoSections() {
       </section>
 
       {SUPPORT_PHONE && (
-        <a
-          href={`tel:${SUPPORT_PHONE}`}
-          className="flex min-h-14 items-center justify-center gap-2 rounded-xl border-2 border-ink bg-white text-base font-bold text-ink"
-        >
-          <Phone className="h-5 w-5" aria-hidden="true" />
+        <a href={`tel:${SUPPORT_PHONE}`} className="btn btn-secondary w-full">
+          <Phone className="h-4 w-4" aria-hidden="true" />
           {t("support.call")}
         </a>
       )}

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { isAdminRequest } from "@/lib/server/admin-auth";
-import { updateBooking } from "@/lib/server/booking-service";
+import { deleteBooking, updateBooking } from "@/lib/server/booking-service";
 import { jsonError, readJson } from "@/lib/server/http";
 import { BOOKING_STATUSES, type BookingStatus } from "@/lib/catalog";
 
@@ -46,4 +46,14 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   const booking = await updateBooking(id, patch);
   if (!booking) return jsonError("NOT_FOUND", 404);
   return NextResponse.json({ booking });
+}
+
+/** DELETE /api/admin/bookings/[id]: permanently removes a booking. */
+export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+  if (!(await isAdminRequest())) return jsonError("UNAUTHORIZED", 401);
+
+  const { id } = await params;
+  const deleted = await deleteBooking(id);
+  if (!deleted) return jsonError("NOT_FOUND", 404);
+  return NextResponse.json({ ok: true, bookingId: id });
 }

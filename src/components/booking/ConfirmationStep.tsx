@@ -14,59 +14,54 @@ interface Props {
 export function ConfirmationStep({ booking, onNewBooking }: Props) {
   const { t, lang } = useLanguage();
   const slot = getSlot(booking.arrivalSlot);
-  const services = [
-    t(`pkg.${booking.packageId}.name`),
-    ...booking.addOns.map((id: AddOnId) => t(`addon.${id}.name`)),
-  ];
+  const services = [t(`pkg.${booking.packageId}.name`), ...booking.addOns.map((id: AddOnId) => t(`addon.${id}.name`))];
 
   return (
-    <div className="flex flex-col gap-6" aria-live="polite">
-      <div className="flex flex-col items-center gap-3 text-center">
-        <span className="flex h-16 w-16 items-center justify-center rounded-full bg-green-600 text-white">
-          <Check className="h-8 w-8" strokeWidth={3} aria-hidden="true" />
+    <div className="flex flex-col gap-4" aria-live="polite">
+      <div className="card flex flex-col items-center gap-4 px-6 py-8 text-center">
+        <span className="flex h-14 w-14 items-center justify-center rounded-full bg-green-600 text-white shadow-sm">
+          <Check className="h-7 w-7" strokeWidth={3} aria-hidden="true" />
         </span>
-        <h2 className="text-xl font-bold text-ink">{t("step3.title")}</h2>
+        <div>
+          <h2 className="text-xl font-semibold tracking-tight text-ink">{t("step3.title")}</h2>
+          <p className="mt-1 text-xs text-muted">{t("step3.status")}</p>
+        </div>
+        <div className="w-full rounded-xl border border-dashed border-brand/40 bg-brand-soft/40 px-4 py-4">
+          <p className="eyebrow">{t("step3.bookingId")}</p>
+          <p className="mt-1 font-mono text-2xl font-semibold tracking-wider text-brand-dark" data-testid="booking-id">
+            {booking.bookingId}
+          </p>
+        </div>
       </div>
 
-      <div className="rounded-2xl border-2 border-brand bg-white p-5 text-center">
-        <p className="text-sm font-semibold uppercase tracking-wide text-muted">{t("step3.bookingId")}</p>
-        <p className="mt-1 font-mono text-3xl font-bold tracking-wider text-brand" data-testid="booking-id">
-          {booking.bookingId}
-        </p>
-        <p className="mt-2 text-sm font-semibold text-muted">{t("step3.status")}</p>
-      </div>
+      <p className="card px-5 py-4 text-sm leading-relaxed text-ink">{t("step3.reassure")}</p>
 
-      <p className="rounded-2xl bg-brand-soft px-5 py-4 text-lg font-semibold leading-relaxed text-ink">
-        {t("step3.reassure")}
-      </p>
-
-      <dl className="divide-y divide-line rounded-2xl border border-line bg-white">
+      <dl className="card divide-y divide-line-soft">
         <Row label={t("step3.date")} value={formatYmd(booking.arrivalDate, lang)} />
         <Row label={t("step3.slot")} value={slot.label} />
-        <div className="px-4 py-3">
-          <dt className="text-sm font-semibold text-muted">{t("step3.services")}</dt>
-          <dd className="mt-1 flex flex-col gap-1 text-base text-ink">
+        <div className="px-5 py-4">
+          <dt className="text-xs font-medium text-muted">{t("step3.services")}</dt>
+          <dd className="mt-2 flex flex-col gap-1.5 text-sm text-ink">
             {services.map((s) => (
-              <span key={s}>• {s}</span>
+              <span key={s} className="flex items-start gap-2">
+                <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand" strokeWidth={3} aria-hidden="true" />
+                {s}
+              </span>
             ))}
           </dd>
         </div>
         <Row label={t("step3.total")} value={formatRupees(booking.estimatedTotal, lang)} strong />
       </dl>
 
-      <div className="flex gap-3 rounded-2xl border border-line bg-white p-4">
-        <MapPin className="mt-0.5 h-6 w-6 shrink-0 text-brand" aria-hidden="true" />
+      <div className="card flex gap-3 px-5 py-4">
+        <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-brand" aria-hidden="true" />
         <div>
-          <p className="font-bold text-ink">{t("step3.landmark")}</p>
-          <p className="mt-1 text-sm text-muted">{t("step3.landmarkHint")}</p>
+          <p className="text-sm font-medium text-ink">{t("step3.landmark")}</p>
+          <p className="mt-1 text-xs text-muted">{t("step3.landmarkHint")}</p>
         </div>
       </div>
 
-      <button
-        type="button"
-        onClick={onNewBooking}
-        className="min-h-14 w-full rounded-xl border-2 border-brand bg-white text-base font-bold text-brand"
-      >
+      <button type="button" onClick={onNewBooking} className="btn btn-secondary w-full">
         {t("step3.newBooking")}
       </button>
     </div>
@@ -75,9 +70,9 @@ export function ConfirmationStep({ booking, onNewBooking }: Props) {
 
 function Row({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
   return (
-    <div className="flex items-center justify-between gap-4 px-4 py-3">
-      <dt className="text-sm font-semibold text-muted">{label}</dt>
-      <dd className={strong ? "text-xl font-bold text-ink" : "text-right text-base text-ink"}>{value}</dd>
+    <div className="flex items-center justify-between gap-4 px-5 py-4">
+      <dt className="text-xs font-medium text-muted">{label}</dt>
+      <dd className={strong ? "text-lg font-semibold text-ink" : "text-right text-sm text-ink"}>{value}</dd>
     </div>
   );
 }

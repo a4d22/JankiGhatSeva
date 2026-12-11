@@ -126,15 +126,12 @@ export function BookingWizard() {
   return (
     <>
       <SiteHeader />
-      <main className={`mx-auto w-full max-w-lg flex-1 px-4 pt-5 ${step === 1 ? "pb-40" : "pb-12"}`}>
+      <main className={`mx-auto flex w-full max-w-lg flex-col gap-4 px-4 pt-5 ${step === 1 ? "pb-40" : "pb-12"}`}>
         {step === 1 && <HeroBanner otpRequired={otpRequired} />}
         <StepIndicator current={step} />
 
         {error && (
-          <div
-            role="alert"
-            className="mt-4 rounded-xl border-2 border-red-300 bg-red-50 px-4 py-3 text-base font-medium text-red-800"
-          >
+          <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-800">
             {error}
           </div>
         )}
@@ -176,24 +173,20 @@ function StepIndicator({ current }: { current: Step }) {
   const { t } = useLanguage();
   const steps: Step[] = [1, 2, 3];
   return (
-    <ol className="mb-6 flex items-center gap-2" aria-label="Progress">
+    <ol className="grid grid-cols-3 gap-2" aria-label="Progress">
       {steps.map((s) => {
-        const done = s < current;
+        const reached = s <= current;
         const active = s === current;
         return (
-          <li key={s} className="flex flex-1 items-center gap-2">
+          <li key={s} className="flex flex-col gap-2">
+            <span className={`h-1 rounded-full transition-colors ${reached ? "bg-brand" : "bg-line-soft"}`} />
             <span
               aria-current={active ? "step" : undefined}
-              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold ${
-                active || done ? "bg-brand text-white" : "bg-stone-200 text-muted"
-              }`}
+              className={`text-xs font-medium ${active ? "text-ink" : "text-muted"}`}
             >
-              {s}
-            </span>
-            <span className={`truncate text-sm font-semibold ${active ? "text-ink" : "text-muted"}`}>
+              <span className="mr-1 tabular-nums">{s}</span>
               {t(`steps.${s}` as const)}
             </span>
-            {s < 3 && <span className={`h-0.5 flex-1 rounded ${done ? "bg-brand" : "bg-line"}`} />}
           </li>
         );
       })}

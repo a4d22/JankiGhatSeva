@@ -15,7 +15,7 @@ export class ApiError extends Error {
   }
 }
 
-async function send<T>(method: "GET" | "POST" | "PATCH", url: string, body?: unknown): Promise<T> {
+async function send<T>(method: "GET" | "POST" | "PATCH" | "DELETE", url: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
     res = await fetch(url, {
@@ -39,3 +39,4 @@ async function send<T>(method: "GET" | "POST" | "PATCH", url: string, body?: unk
 export const getJson = <T>(url: string) => send<T>("GET", url);
 export const postJson = <T>(url: string, body: unknown) => send<T>("POST", url, body);
 export const patchJson = <T>(url: string, body: unknown) => send<T>("PATCH", url, body);
+export const deleteJson = <T>(url: string) => send<T>("DELETE", url);

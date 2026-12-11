@@ -55,6 +55,14 @@ export const localStore: BookingStore = {
     writeAll(all);
     return updated;
   },
+
+  async delete(bookingId) {
+    const all = readAll();
+    const remaining = all.filter((b) => b.bookingId !== bookingId);
+    if (remaining.length === all.length) return false;
+    writeAll(remaining);
+    return true;
+  },
 };
 
 function stripUndefined<T extends object>(obj: T): Partial<T> {

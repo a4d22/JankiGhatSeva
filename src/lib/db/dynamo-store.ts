@@ -3,6 +3,7 @@
 // or the default provider chain on Amplify / Lambda (the attached service role).
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import {
+  DeleteCommand,
   DynamoDBDocumentClient,
   GetCommand,
   PutCommand,
@@ -128,6 +129,22 @@ export function createDynamoStore(): BookingStore {
         return (res.Attributes as Booking | undefined) ?? null;
       } catch (err) {
         if (err instanceof Error && err.name === "ConditionalCheckFailedException") return null;
+        throw err;
+      }
+    },
+
+    async delete(bookingId) {
+      try {
+        await doc.send(
+          new DeleteCommand({
+            TableName: table,
+            Key: { bookingId },
+            ConditionExpression: "attribute_exists(bookingId)",
+          }),
+        );
+        return true;
+      } catch (err) {
+        if (err instanceof Error && err.name === "ConditionalCheckFailedException") return false;
         throw err;
       }
     },
