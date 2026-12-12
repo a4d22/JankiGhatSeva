@@ -6,6 +6,7 @@ import { useLanguage } from "@/components/LanguageProvider";
 import type { WizardForm } from "@/components/booking/BookingWizard";
 import { InfoSections } from "@/components/booking/InfoSections";
 import { OtherNeeds, StayChoices, TransportChoices } from "@/components/booking/ServicesSection";
+import type { DocumentTicks } from "@/components/booking/DocumentChecklist";
 import {
   ADDON_IDS,
   ADDON_PRICE,
@@ -16,7 +17,9 @@ import {
   RECOMMENDED_PACKAGE,
   SLOTS,
   computeEstimatedTotal,
+  documentsComplete,
   type AddOnId,
+  type DocumentId,
   type PackageId,
   type SlotId,
 } from "@/lib/catalog";
@@ -37,6 +40,8 @@ interface Props {
   now: Date | null;
   /** Error code from the service choices, or null when they are valid. */
   servicesError: string | null;
+  documents: DocumentTicks;
+  onDocumentToggle: (id: DocumentId, value: boolean) => void;
   onChange: (patch: Partial<WizardForm>) => void;
   onContinue: () => void;
 }
@@ -57,7 +62,7 @@ function Section({ n, id, title, children }: { n: number; id: string; title: str
   );
 }
 
-export function ScheduleStep({ form, now, servicesError, onChange, onContinue }: Props) {
+export function ScheduleStep({ form, now, servicesError, documents, onDocumentToggle, onChange, onContinue }: Props) {
   const { t, lang } = useLanguage();
 
   if (!now) {
@@ -72,7 +77,7 @@ export function ScheduleStep({ form, now, servicesError, onChange, onContinue }:
     form.arrivalSlot !== "" &&
     !isSlotPast(form.arrivalDate, SLOTS.find((s) => s.id === form.arrivalSlot)?.startMinutes ?? 0, now);
   const dateValid = isBookableDate(form.arrivalDate, BOOKABLE_DAYS_AHEAD, now);
-  const canContinue = dateValid && slotAvailable && servicesError === null;
+  const canContinue = dateValid && slotAvailable && servicesError === null && documentsComplete(documents);
   const total = computeEstimatedTotal(form.packageId, form.addOns);
 
   function toggleAddOn(id: AddOnId) {
@@ -248,7 +253,7 @@ export function ScheduleStep({ form, now, servicesError, onChange, onContinue }:
         <OtherNeeds form={form} error={servicesError} onChange={onChange} />
       </Section>
 
-      <InfoSections />
+      <InfoSections documents={documents} onDocumentToggle={onDocumentToggle} />
 
       {/* Sticky total + continue */}
       <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line-soft bg-white/90 shadow-[0_-8px_24px_rgb(28_25_23/0.06)] backdrop-blur-md">

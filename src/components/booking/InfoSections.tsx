@@ -3,7 +3,8 @@
 import { ChevronDown, MessageCircle, Phone, Search } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
 import type { DictKey } from "@/lib/i18n";
-import { DocumentChecklist } from "@/components/booking/DocumentChecklist";
+import type { DocumentId } from "@/lib/catalog";
+import { DocumentChecklist, type DocumentTicks } from "@/components/booking/DocumentChecklist";
 
 const HOW_STEPS: DictKey[] = ["how.step1", "how.step2", "how.step3"];
 const FAQ_KEYS: { q: DictKey; a: DictKey }[] = [
@@ -16,7 +17,13 @@ const FAQ_KEYS: { q: DictKey; a: DictKey }[] = [
 /** Public support number, set NEXT_PUBLIC_SUPPORT_PHONE in .env.local. Hidden when unset. */
 const SUPPORT_PHONE = process.env.NEXT_PUBLIC_SUPPORT_PHONE?.replace(/\s/g, "") ?? "";
 
-export function InfoSections() {
+export function InfoSections({
+  documents,
+  onDocumentToggle,
+}: {
+  documents: DocumentTicks;
+  onDocumentToggle: (id: DocumentId, value: boolean) => void;
+}) {
   const { t } = useLanguage();
   return (
     <div className="flex flex-col gap-6">
@@ -55,7 +62,7 @@ export function InfoSections() {
         </ol>
       </section>
 
-      <DocumentChecklist />
+      <DocumentChecklist ticked={documents} onToggle={onDocumentToggle} />
 
       <section aria-labelledby="faq-heading" className="flex flex-col gap-3">
         <h2 id="faq-heading" className="px-1 text-base font-semibold text-ink">

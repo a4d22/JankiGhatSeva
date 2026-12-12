@@ -9,6 +9,7 @@ import { DetailsStep } from "@/components/booking/DetailsStep";
 import { ConfirmationStep } from "@/components/booking/ConfirmationStep";
 import { ApiError, getJson, postJson } from "@/lib/client-api";
 import { normalizeIndianMobile, parseServices } from "@/lib/validation";
+import { NO_DOCUMENTS_TICKED, type DocumentTicks } from "@/components/booking/DocumentChecklist";
 import {
   getSlot,
   RECOMMENDED_PACKAGE,
@@ -57,6 +58,7 @@ export interface WizardForm {
     preferredTime: string;
   };
   specialRequests: string;
+  documents: DocumentTicks; // the checklist: every document must be ticked to continue
 }
 
 /** Builds the services part of the request from the form. Returns the server's error code when invalid. */
@@ -96,6 +98,7 @@ const EMPTY_FORM: WizardForm = {
   stays: { SEATING: emptyStay(), REFRESHMENT: emptyStay(), TEMPORARY_STAY: emptyStay(), FULL_STAY: emptyStay() },
   transport: { enabled: false, mode: "", headcount: "", pickupPoint: "", dropPoint: "", preferredTime: "" },
   specialRequests: "",
+  documents: NO_DOCUMENTS_TICKED,
 };
 
 type StepView = "schedule" | "details" | "done";
@@ -167,6 +170,7 @@ export function BookingWizard() {
         deceasedGender: form.deceasedGender,
         email: form.email.trim() || undefined,
         ...services.body,
+        documents: form.documents,
       });
       setBooking(res.booking);
       // Remember it on this device so the family's history fills in automatically.
@@ -213,6 +217,8 @@ export function BookingWizard() {
             form={scheduleForm}
             now={now}
             servicesError={servicesCheck.ok ? null : servicesCheck.code}
+            documents={form.documents}
+            onDocumentToggle={(id, value) => patch({ documents: { ...form.documents, [id]: value } })}
             onChange={patch}
             onContinue={() => {
               setError(null);

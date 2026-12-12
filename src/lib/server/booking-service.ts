@@ -124,6 +124,7 @@ export async function createBooking(
         addOns: booking.addOns.join(","),
         estimatedTotal: booking.estimatedTotal,
         specialRequests: booking.specialRequests || null,
+        documentsConfirmed: draft.documentsConfirmed,
       }, phone);
 
       for (const service of booking.services) {

@@ -178,3 +178,14 @@ export type RefundType = (typeof REFUND_TYPES)[number];
 export function isRefundType(value: unknown): value is RefundType {
   return typeof value === "string" && (REFUND_TYPES as readonly string[]).includes(value);
 }
+
+/** Documents the family must confirm they have ready before a booking can continue. */
+export const DOCUMENT_IDS = ["deathNote", "deceasedId", "bookerId"] as const;
+export type DocumentId = (typeof DOCUMENT_IDS)[number];
+
+/** True only when every required document is confirmed. */
+export function documentsComplete(value: unknown): boolean {
+  if (!value || typeof value !== "object") return false;
+  const ticked = value as Record<string, unknown>;
+  return DOCUMENT_IDS.every((id) => ticked[id] === true);
+}

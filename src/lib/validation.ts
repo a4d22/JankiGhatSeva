@@ -10,6 +10,7 @@ import {
   getSlot,
   type ServiceKind,
   type AddOnId,
+  documentsComplete,
   type Gender,
   type PackageId,
   type SlotId,
@@ -48,6 +49,7 @@ export interface ServicesDraft {
 }
 
 export interface BookingDraft extends ServicesDraft {
+  documentsConfirmed: boolean; // the family ticked every document in the checklist
   bookerName: string;
   arrivalDate: string;
   arrivalSlot: SlotId;
@@ -158,6 +160,8 @@ export function validateBookingDraft(input: unknown, now: Date = new Date()): Va
   if (!input || typeof input !== "object") return { ok: false, code: "INVALID_BODY" };
   const body = input as Record<string, unknown>;
 
+  if (!documentsComplete(body.documents)) return { ok: false, code: "DOCUMENTS_REQUIRED" };
+
   const bookerName = typeof body.bookerName === "string" ? body.bookerName.trim() : "";
   if (bookerName.length < 2 || bookerName.length > MAX_NAME_LENGTH) return { ok: false, code: "NAME_REQUIRED" };
 
@@ -194,6 +198,7 @@ export function validateBookingDraft(input: unknown, now: Date = new Date()): Va
   return {
     ok: true,
     value: {
+      documentsConfirmed: true,
       bookerName,
       arrivalDate: body.arrivalDate,
       arrivalSlot: body.arrivalSlot,
