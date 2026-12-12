@@ -10,7 +10,7 @@ import { EnquiriesPanel } from "@/components/admin/EnquiriesPanel";
 import { ReasonDialog } from "@/components/admin/ReasonDialog";
 import { ApiError, getJson, patchJson, postJson } from "@/lib/client-api";
 import { settlement, type Booking } from "@/lib/booking";
-import type { ReasonCode } from "@/lib/catalog";
+import type { BookingStatus, ReasonCode } from "@/lib/catalog";
 import { addDays, formatRupees, istToday, isValidYmd } from "@/lib/time";
 import { useNow } from "@/lib/use-now";
 import { useHistoryView } from "@/lib/history-view";
@@ -38,6 +38,8 @@ export function AdminDashboard() {
   const [auth, setAuth] = useState<AuthState>("checking");
   const [view, goView] = useHistoryView<View>("bookings", VIEWS);
   const [filter, setFilter] = useState<Filter>("today");
+  // Tapping a counter filters the list to that status. "ADVANCE" means any booking with money received.
+  const [statusFilter, setStatusFilter] = useState<BookingStatus | "ADVANCE" | "ALL">("ALL");
   const [customDate, setCustomDate] = useState("");
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -51,14 +53,30 @@ export function AdminDashboard() {
   const [pendingReason, setPendingReason] = useState<PendingReason | null>(null);
   const [reasonBusy, setReasonBusy] = useState(false);
 
-  const stats = useMemo(
-    () => ({
+  const stats = useMemo(() => {
+    const count = (status: BookingStatus) => bookings.filter((b) => b.status === status).length;
+    return {
       total: bookings.length,
-      pending: bookings.filter((b) => b.status === "NEW_PENDING_CALL").length,
-      confirmed: bookings.filter((b) => b.status === "CONFIRMED_ADVANCE_PAID").length,
+      new: count("NEW_PENDING_CALL"),
+      discussing: count("DISCUSSING_WITH_FAMILY"),
+      confirmed: count("CONFIRMED_ADVANCE_PAID"),
+      completed: count("ARRIVED_COMPLETED"),
+      cancelled: count("CANCELLED"),
       advance: bookings.reduce((sum, b) => sum + settlement(b).netPaid, 0),
-    }),
-    [bookings],
+      advanceCount: bookings.filter((b) => settlement(b).netPaid > 0).length,
+    };
+  }, [bookings]);
+
+  const visible = useMemo(
+    () =>
+      bookings.filter((b) =>
+        statusFilter === "ALL"
+          ? true
+          : statusFilter === "ADVANCE"
+            ? settlement(b).netPaid > 0
+            : b.status === statusFilter,
+      ),
+    [bookings, statusFilter],
   );
 
   const today = now ? istToday(now) : null;
@@ -220,11 +238,15 @@ export function AdminDashboard() {
         <>
           {/* Stats */}
           <section className="grid grid-cols-2 gap-3 sm:grid-cols-4" aria-label={t("admin.title")}>
-            <Stat label={t("admin.stat.total")} value={String(stats.total)} />
-            <Stat label={t("admin.stat.new")} value={String(stats.pending)} tone="amber" />
-            <Stat label={t("admin.stat.confirmed")} value={String(stats.confirmed)} tone="green" />
-            <Stat label={t("admin.stat.advance")} value={formatRupees(stats.advance, lang)} />
+            <Stat label={t("admin.stat.total")} value={String(stats.total)} active={statusFilter === "ALL"} onClick={() => setStatusFilter("ALL")} />
+            <Stat label={t("admin.stat.new")} value={String(stats.new)} tone="amber" active={statusFilter === "NEW_PENDING_CALL"} onClick={() => setStatusFilter("NEW_PENDING_CALL")} />
+            <Stat label={t("admin.stat.discussing")} value={String(stats.discussing)} tone="sky" active={statusFilter === "DISCUSSING_WITH_FAMILY"} onClick={() => setStatusFilter("DISCUSSING_WITH_FAMILY")} />
+            <Stat label={t("admin.stat.confirmed")} value={String(stats.confirmed)} tone="green" active={statusFilter === "CONFIRMED_ADVANCE_PAID"} onClick={() => setStatusFilter("CONFIRMED_ADVANCE_PAID")} />
+            <Stat label={t("admin.stat.advance")} value={formatRupees(stats.advance, lang)} hint={String(stats.advanceCount)} active={statusFilter === "ADVANCE"} onClick={() => setStatusFilter("ADVANCE")} />
+            <Stat label={t("admin.stat.completed")} value={String(stats.completed)} tone="stone" active={statusFilter === "ARRIVED_COMPLETED"} onClick={() => setStatusFilter("ARRIVED_COMPLETED")} />
+            <Stat label={t("admin.stat.cancelled")} value={String(stats.cancelled)} tone="red" active={statusFilter === "CANCELLED"} onClick={() => setStatusFilter("CANCELLED")} />
           </section>
+          <p className="-mt-2 px-1 text-[11px] text-muted">{t("admin.stat.hint")}</p>
 
           <p
             className={`flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-medium ${
@@ -301,7 +323,7 @@ export function AdminDashboard() {
           )}
 
           <div className="flex items-center justify-between px-1">
-            <p className="text-xs font-medium text-muted">{t("admin.count", { n: bookings.length })}</p>
+            <p className="text-xs font-medium text-muted">{t("admin.count", { n: visible.length })}</p>
             <button type="button" onClick={signOut} className="btn btn-secondary min-h-9 px-3 text-xs">
               <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
               {t("admin.signOut")}
@@ -309,10 +331,10 @@ export function AdminDashboard() {
           </div>
 
           <div className="flex flex-col gap-4">
-            {!loading && bookings.length === 0 && (
+            {!loading && visible.length === 0 && (
               <p className="card px-6 py-12 text-center text-sm text-muted">{t("admin.empty")}</p>
             )}
-            {bookings.map((b) => (
+            {visible.map((b) => (
               <BookingCard
                 key={b.bookingId}
                 booking={b}
@@ -368,16 +390,38 @@ function Shell({ children }: { children: ReactNode }) {
   );
 }
 
-function Stat({ label, value, tone }: { label: string; value: string; tone?: "amber" | "green" }) {
-  const dot = tone === "amber" ? "bg-amber-400" : tone === "green" ? "bg-green-600" : "bg-stone-400";
+/** A counter that also filters the list when tapped. The active counter is outlined. */
+function Stat({
+  label,
+  value,
+  hint,
+  tone,
+  active,
+  onClick,
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+  tone?: "amber" | "green" | "sky" | "stone" | "red";
+  active: boolean;
+  onClick: () => void;
+}) {
+  const dot =
+    tone === "amber" ? "bg-amber-400" : tone === "green" ? "bg-green-600" : tone === "sky" ? "bg-sky-500" : tone === "red" ? "bg-red-500" : "bg-stone-400";
   return (
-    <div className="card p-4">
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`card p-4 text-left transition-all ${active ? "ring-2 ring-brand" : "hover:border-line"}`}
+    >
       <p className="flex items-center gap-2 text-xs font-medium text-muted">
-        <span className={`h-2 w-2 rounded-full ${dot}`} aria-hidden="true" />
+        <span className={`h-2 w-2 shrink-0 rounded-full ${dot}`} aria-hidden="true" />
         {label}
       </p>
       <p className="mt-2 text-xl font-semibold tracking-tight text-ink">{value}</p>
-    </div>
+      {hint && <p className="mt-0.5 text-[11px] text-muted">{hint}</p>}
+    </button>
   );
 }
 
