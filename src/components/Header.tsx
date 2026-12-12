@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { LogoMark } from "@/components/LogoMark";
 import { useLanguage } from "@/components/LanguageProvider";
 
@@ -31,7 +32,7 @@ export function SiteHeader() {
   return (
     <header className="sticky top-0 z-30 border-b border-line-soft bg-white/85 backdrop-blur-md">
       <div className="mx-auto flex max-w-lg items-center justify-between gap-3 px-4 py-3">
-        <div className="flex min-w-0 items-center gap-3">
+        <Link href="/" aria-label={t("brand.name")} className="flex min-w-0 items-center gap-3 rounded-xl">
           <LogoMark className="h-10 w-10 shrink-0" />
           <div className="min-w-0">
             <h1 className="truncate text-base font-semibold leading-tight tracking-tight text-ink">
@@ -39,7 +40,7 @@ export function SiteHeader() {
             </h1>
             <p className="truncate text-xs text-muted">{t("brand.subtitle")}</p>
           </div>
-        </div>
+        </Link>
         <LanguageToggle />
       </div>
     </header>

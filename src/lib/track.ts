@@ -1,6 +1,6 @@
 // Shared types for the family "Track my booking" page. Safe for client and server.
 import type { AddOnId, OtherNeedsStatus, PackageId, ReasonCode, RefundType, ServiceKind } from "./catalog";
-import type { ServiceRequest } from "./booking";
+import type { ServiceChange, ServiceRequest } from "./booking";
 
 export type FamilyStatus = "RECEIVED" | "DISCUSSING" | "CONFIRMED" | "COMPLETED" | "CANCELLED" | "REMOVED";
 
@@ -36,6 +36,7 @@ export interface TimelineEntry {
   note?: string; // reasons, estimate revisions, adjustments, and updates to the family; never internal notes
   reference?: string; // refunds: transaction number or UPI ID
   service?: ServiceKind;
+  changes?: ServiceChange[]; // service edits: what the coordinator changed
 }
 
 export interface RefundView {

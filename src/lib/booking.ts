@@ -202,3 +202,37 @@ export function normalizeBooking(raw: StoredBooking): Booking {
     coordinatorUpdate: raw.coordinatorUpdate ?? "",
   };
 }
+
+/** One field of a service request that the coordinator changed, with its old and new value. */
+export interface ServiceChange {
+  field: "headcount" | "days" | "mode" | "pickupPoint" | "dropPoint" | "preferredTime";
+  from: string | number | null;
+  to: string | number | null;
+}
+
+/** What changed between two versions of the same service request. */
+export function diffService(before: ServiceRequest, after: ServiceRequest): ServiceChange[] {
+  const pairs: ServiceChange[] = [
+    { field: "headcount", from: before.headcount, to: after.headcount },
+    { field: "days", from: before.days, to: after.days },
+    { field: "mode", from: before.transportMode, to: after.transportMode },
+    { field: "pickupPoint", from: before.pickupPoint || null, to: after.pickupPoint || null },
+    { field: "dropPoint", from: before.dropPoint || null, to: after.dropPoint || null },
+    { field: "preferredTime", from: before.preferredTime || null, to: after.preferredTime || null },
+  ];
+  return pairs.filter((c) => c.from !== c.to);
+}
+
+/** Reads the changes stored in a log entry (stored as JSON text). Anything unexpected is ignored. */
+export function parseChanges(value: unknown): ServiceChange[] {
+  if (typeof value !== "string" || !value) return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (c): c is ServiceChange => !!c && typeof c === "object" && typeof (c as ServiceChange).field === "string",
+    );
+  } catch {
+    return [];
+  }
+}

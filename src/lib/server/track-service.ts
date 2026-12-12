@@ -1,5 +1,5 @@
 import { getBookingStore } from "../db";
-import { settlement, type Booking, type Payment, type Refund, type ServiceRequest } from "../booking";
+import { parseChanges, settlement, type Booking, type Payment, type Refund, type ServiceRequest } from "../booking";
 import {
   isAddOnId,
   isOtherNeedsStatus,
@@ -131,7 +131,7 @@ function timelineFromEvents(events: LogItem[]): TimelineEntry[] {
         entries.push({ at: e.at, kind: "SERVICE_ADDED", service });
         break;
       case "SERVICE_UPDATED":
-        entries.push({ at: e.at, kind: "SERVICE_UPDATED", service });
+        entries.push({ at: e.at, kind: "SERVICE_UPDATED", service, changes: parseChanges(e.data.changes) });
         break;
       case "SERVICE_REMOVED":
         entries.push({ at: e.at, kind: "SERVICE_REMOVED", service });

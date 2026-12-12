@@ -5,7 +5,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Check, Search, Send } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
 import { SiteHeader } from "@/components/Header";
-import { ServiceLine } from "@/components/booking/ServiceLine";
+import { ChangeList, ServiceLine } from "@/components/booking/ServiceLine";
 import { ApiError, postJson } from "@/lib/client-api";
 import { FAMILY_CANCEL_REASONS, PACKAGE_PRICE, getSlot, type AddOnId, type EnquiryCategory, type EnquiryStatus, type FamilyCancelReason, type SlotId } from "@/lib/catalog";
 import { rememberBooking, useSavedBookings, useSavedEnquiries, type SavedBooking, type SavedEnquiry } from "@/lib/saved-bookings";
@@ -488,6 +488,7 @@ function ResultCard({ result, phone }: { result: TrackResult; phone: string }) {
                   {entry.reason && <span className="text-muted"> · {t(`reason.${entry.reason}`)}</span>}
                 </p>
                 {entry.note && <p className="whitespace-pre-line text-xs text-muted">{entry.note}</p>}
+                {entry.changes && entry.changes.length > 0 && <ChangeList changes={entry.changes} />}
                 {entry.reference && (
                   <p className="text-xs text-muted">
                     {t("admin.refund.reference")}: {entry.reference}

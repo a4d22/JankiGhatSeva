@@ -8,6 +8,7 @@ import {
   type ServiceKind,
 } from "../catalog";
 import {
+  diffService,
   refundableLeft,
   settlement,
   type Booking,
@@ -186,7 +187,7 @@ export async function adminUpdateBooking(bookingId: string, input: AdminUpdateIn
         note: input.reason === "OTHER" ? (input.note ?? null) : null,
       }, before.phone);
     } else {
-      await safeLog(bookingId, "STATUS", "coordinator", { status: input.status }, before.phone);
+      await safeLog(bookingId, "STATUS", "coordinator", { status: input.status, statusFrom: before.status }, before.phone);
     }
   }
 
@@ -345,7 +346,9 @@ export async function replaceService(bookingId: string, kind: ServiceKind, next:
   const updated = await store.update(bookingId, { services, updatedAt: new Date().toISOString() });
   if (!updated) return { status: "not_found" };
 
-  await safeLog(bookingId, "SERVICE_UPDATED", "coordinator", serviceLogData(replaced), before.phone);
+  // The log keeps what changed (old and new values), not only the final details.
+  const changes = diffService(current, replaced);
+  await safeLog(bookingId, "SERVICE_UPDATED", "coordinator", { ...serviceLogData(replaced), changes: JSON.stringify(changes) }, before.phone);
   return { status: "ok", booking: updated };
 }
 
@@ -415,6 +418,7 @@ export async function updateOtherNeeds(bookingId: string, input: OtherNeedsInput
     "coordinator",
     {
       status: updated.otherNeedsStatus,
+      statusFrom: before.otherNeedsStatus,
       update: updated.coordinatorUpdate || null,
       requestText: patch.specialRequests ?? null,
     },

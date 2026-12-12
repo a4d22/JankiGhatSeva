@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { useLanguage } from "@/components/LanguageProvider";
 import { getJson, postJson, ApiError } from "@/lib/client-api";
 import { formatRupees } from "@/lib/time";
+import { parseChanges } from "@/lib/booking";
+import { ChangeList } from "@/components/booking/ServiceLine";
 import type { DictKey } from "@/lib/i18n";
 
 interface HistoryEvent {
@@ -45,7 +47,7 @@ function describe(e: HistoryEvent, t: Translate, lang: "en" | "hi"): string {
     case "SERVICE_DECLINED":
       return t(`svc.kind.${String(d.kind)}` as DictKey);
     case "OTHER_NEEDS_UPDATED":
-      return `${t(`needs.status.${String(d.status)}` as DictKey)}${text(d.update)}`;
+      return `${t(`needs.status.${String(d.status)}` as DictKey)}${text(d.update)}${d.requestText ? `\n${t("hist.requestChanged" as DictKey)}: ${String(d.requestText)}` : ""}`;
     case "FAMILY_COMMENT":
     case "COORDINATOR_REPLY":
       return String(d.text ?? "");
@@ -53,7 +55,9 @@ function describe(e: HistoryEvent, t: Translate, lang: "en" | "hi"): string {
     case "REMOVED":
       return `${String(d.reason ?? "")}${text(d.note)}`;
     case "STATUS":
-      return t(`status.${String(d.status)}` as DictKey);
+      return d.statusFrom
+        ? `${t(`status.${String(d.statusFrom)}` as DictKey)} → ${t(`status.${String(d.status)}` as DictKey)}`
+        : t(`status.${String(d.status)}` as DictKey);
     default:
       return "";
   }
@@ -126,6 +130,9 @@ export function MessagesPanel({ bookingId, onError }: Props) {
                   {t(`hist.${e.type}` as DictKey)} <span className="font-normal text-muted">· {t(`hist.actor.${e.actor}` as DictKey)}</span>
                 </p>
                 <p className="whitespace-pre-line text-ink">{describe(e, t, lang)}</p>
+                {e.type === "SERVICE_UPDATED" && parseChanges(e.data.changes).length > 0 && (
+                  <ChangeList changes={parseChanges(e.data.changes)} />
+                )}
                 <p className="text-[11px] text-muted">
                   {new Date(e.at).toLocaleString(lang === "hi" ? "hi-IN" : "en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" })}
                 </p>
