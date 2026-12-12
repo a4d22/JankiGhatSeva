@@ -574,7 +574,6 @@ function ResultCard({ result, phone }: { result: TrackResult; phone: string }) {
         </div>
       )}
 
-      <p className="text-center text-xs font-medium text-green-700">{t("track.saved")}</p>
     </section>
   );
 }
