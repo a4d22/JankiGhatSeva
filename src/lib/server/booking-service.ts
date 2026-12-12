@@ -1,9 +1,24 @@
 import { randomInt } from "node:crypto";
-import { computeEstimatedTotal, type BookingStatus, type ReasonCode, type ServiceKind } from "../catalog";
-import { amountPaid, balanceOf, type Booking, type BookingPatch, type Payment, type ServiceRequest } from "../booking";
+import {
+  computeEstimatedTotal,
+  type BookingStatus,
+  type OtherNeedsStatus,
+  type ReasonCode,
+  type RefundType,
+  type ServiceKind,
+} from "../catalog";
+import {
+  refundableLeft,
+  settlement,
+  type Booking,
+  type BookingPatch,
+  type Payment,
+  type Refund,
+  type ServiceRequest,
+} from "../booking";
 import { BookingIdConflictError, getBookingStore } from "../db";
 import { istToday } from "../time";
-import type { BookingDraft } from "../validation";
+import type { BookingDraft, ServiceInput } from "../validation";
 import { notifyNewBookingEmail } from "./notify-email";
 import { logBookingEvent } from "./log-service";
 
@@ -44,7 +59,7 @@ async function safeLog(...args: Parameters<typeof logBookingEvent>): Promise<voi
   }
 }
 
-/** Flat values for the log. Null where a field does not apply to the service. */
+/** Flat values for the log: a full snapshot of one service request. Null where a field does not apply. */
 export function serviceLogData(service: ServiceRequest): Record<string, string | number | null> {
   return {
     kind: service.kind,
@@ -86,8 +101,11 @@ export async function createBooking(
     estimatedTotal: estimate,
     currentEstimate: estimate,
     payments: [] as Payment[],
+    refunds: [] as Refund[],
     services: draft.services.map((s) => ({ ...s, status: "REQUESTED" as const })),
     specialRequests: draft.specialRequests,
+    otherNeedsStatus: "OPEN" as OtherNeedsStatus,
+    coordinatorUpdate: "",
     coordinatorNotes: "",
     createdAt: timestamp,
     updatedAt: timestamp,
@@ -175,32 +193,83 @@ export async function adminUpdateBooking(bookingId: string, input: AdminUpdateIn
 }
 
 /**
- * Records money received (positive) or a correction (negative). Payments are appended, never edited.
- * Returns null if the booking does not exist.
+ * Records money received (positive), a non-refundable booking fee, or a correction (negative, with a note).
+ * Payments are appended, never edited. Returns null if the booking does not exist.
  */
-export async function recordPayment(bookingId: string, amount: number, note: string): Promise<Booking | null> {
+export async function recordPayment(
+  bookingId: string,
+  amount: number,
+  note: string,
+  nonRefundable: boolean,
+): Promise<Booking | null> {
   const store = getBookingStore();
   const before = await store.get(bookingId);
   if (!before) return null;
 
   const at = new Date().toISOString();
-  const payments: Payment[] = [...before.payments, { amount, at, note }];
+  const isFee = amount > 0 && nonRefundable;
+  const payments: Payment[] = [...before.payments, { amount, at, note, nonRefundable: isFee }];
   const updated = await store.update(bookingId, { payments, updatedAt: at });
   if (!updated) return null;
 
+  const type = amount < 0 ? "PAYMENT_ADJUSTED" : isFee ? "BOOKING_FEE" : "PAYMENT";
   await safeLog(
     bookingId,
-    amount < 0 ? "PAYMENT_ADJUSTED" : "PAYMENT",
+    type,
     "coordinator",
-    {
-      amount,
-      note: note || null,
-      totalPaid: amountPaid(payments),
-      balance: balanceOf(updated),
-    },
+    { amount, note: note || null, nonRefundable: isFee, balance: settlement(updated).balance },
     before.phone,
   );
   return updated;
+}
+
+export type RecordRefundResult =
+  | { status: "ok"; booking: Booking; amount: number }
+  | { status: "not_found" }
+  | { status: "nothing_refundable" }
+  | { status: "too_much"; refundable: number };
+
+/**
+ * Records a refund that has been paid to the family. FULL refunds everything refundable. PARTIAL refunds
+ * the amount given. The non-refundable booking fee is never refunded. A reference is required.
+ */
+export async function recordRefund(
+  bookingId: string,
+  type: RefundType,
+  requestedAmount: number | null,
+  reference: string,
+  note: string,
+): Promise<RecordRefundResult> {
+  const store = getBookingStore();
+  const before = await store.get(bookingId);
+  if (!before) return { status: "not_found" };
+
+  const left = refundableLeft(before);
+  const amount = type === "FULL" ? left : (requestedAmount ?? 0);
+  if (amount <= 0) return { status: "nothing_refundable" };
+  if (amount > left) return { status: "too_much", refundable: left };
+
+  const at = new Date().toISOString();
+  const refunds: Refund[] = [...before.refunds, { amount, at, type, reference, note }];
+  const updated = await store.update(bookingId, { refunds, updatedAt: at });
+  if (!updated) return { status: "not_found" };
+
+  const after = settlement(updated);
+  await safeLog(
+    bookingId,
+    "REFUND",
+    "coordinator",
+    {
+      amount,
+      refundType: type,
+      reference,
+      note: note || null,
+      balance: after.balance,
+      refundDue: after.refundDue,
+    },
+    before.phone,
+  );
+  return { status: "ok", booking: updated, amount };
 }
 
 export type ReviseEstimateResult = { status: "ok"; booking: Booking } | { status: "not_found" } | { status: "unchanged" };
@@ -219,24 +288,25 @@ export async function reviseEstimate(bookingId: string, amount: number, note: st
     bookingId,
     "ESTIMATE_REVISED",
     "coordinator",
-    { from: before.currentEstimate, to: amount, note: note || null, balance: balanceOf(updated) },
+    { from: before.currentEstimate, to: amount, note: note || null, balance: settlement(updated).balance },
     before.phone,
   );
   return { status: "ok", booking: updated };
 }
 
-export type ServiceDecisionResult =
+export type ServiceChangeResult =
   | { status: "ok"; booking: Booking }
   | { status: "not_found" }
   | { status: "no_service" }
+  | { status: "exists" }
   | { status: "unchanged" };
 
-/** Confirms or declines one service request (seating/stay or transport). */
+/** Confirms or declines one service request. */
 export async function decideService(
   bookingId: string,
   kind: ServiceKind,
   decision: "CONFIRMED" | "DECLINED",
-): Promise<ServiceDecisionResult> {
+): Promise<ServiceChangeResult> {
   const store = getBookingStore();
   const before = await store.get(bookingId);
   if (!before) return { status: "not_found" };
@@ -254,6 +324,99 @@ export async function decideService(
     decision === "CONFIRMED" ? "SERVICE_CONFIRMED" : "SERVICE_DECLINED",
     "coordinator",
     { kind },
+    before.phone,
+  );
+  return { status: "ok", booking: updated };
+}
+
+/** Changes the details of an existing service request (headcount, days, transport mode, places, time). Status is kept. */
+export async function replaceService(bookingId: string, kind: ServiceKind, next: ServiceInput): Promise<ServiceChangeResult> {
+  const store = getBookingStore();
+  const before = await store.get(bookingId);
+  if (!before) return { status: "not_found" };
+  const current = before.services.find((s) => s.kind === kind);
+  if (!current) return { status: "no_service" };
+
+  const replaced: ServiceRequest = { ...next, status: current.status };
+  if (JSON.stringify(replaced) === JSON.stringify(current)) return { status: "unchanged" };
+
+  const services = before.services.map((s) => (s.kind === kind ? replaced : s));
+  const updated = await store.update(bookingId, { services, updatedAt: new Date().toISOString() });
+  if (!updated) return { status: "not_found" };
+
+  await safeLog(bookingId, "SERVICE_UPDATED", "coordinator", serviceLogData(replaced), before.phone);
+  return { status: "ok", booking: updated };
+}
+
+/** Adds a service the family did not ask for at booking time, or one agreed after a call. */
+export async function addService(bookingId: string, next: ServiceInput): Promise<ServiceChangeResult> {
+  const store = getBookingStore();
+  const before = await store.get(bookingId);
+  if (!before) return { status: "not_found" };
+  if (before.services.some((s) => s.kind === next.kind)) return { status: "exists" };
+
+  const added: ServiceRequest = { ...next, status: "REQUESTED" };
+  const updated = await store.update(bookingId, {
+    services: [...before.services, added],
+    updatedAt: new Date().toISOString(),
+  });
+  if (!updated) return { status: "not_found" };
+
+  await safeLog(bookingId, "SERVICE_ADDED", "coordinator", serviceLogData(added), before.phone);
+  return { status: "ok", booking: updated };
+}
+
+/** Removes a service request, for example when the family no longer needs it. The removal stays in the log. */
+export async function removeService(bookingId: string, kind: ServiceKind): Promise<ServiceChangeResult> {
+  const store = getBookingStore();
+  const before = await store.get(bookingId);
+  if (!before) return { status: "not_found" };
+  if (!before.services.some((s) => s.kind === kind)) return { status: "no_service" };
+
+  const updated = await store.update(bookingId, {
+    services: before.services.filter((s) => s.kind !== kind),
+    updatedAt: new Date().toISOString(),
+  });
+  if (!updated) return { status: "not_found" };
+
+  await safeLog(bookingId, "SERVICE_REMOVED", "coordinator", { kind }, before.phone);
+  return { status: "ok", booking: updated };
+}
+
+export interface OtherNeedsInput {
+  requestText?: string; // the family's request, if the coordinator corrects or adds to it
+  status?: OtherNeedsStatus;
+  coordinatorUpdate?: string; // shown to the family
+}
+
+/** Coordinator updates the family's other needs: the request text, its status, and what the family is told. */
+export async function updateOtherNeeds(bookingId: string, input: OtherNeedsInput): Promise<ServiceChangeResult> {
+  const store = getBookingStore();
+  const before = await store.get(bookingId);
+  if (!before) return { status: "not_found" };
+
+  const patch: Partial<Pick<Booking, "specialRequests" | "otherNeedsStatus" | "coordinatorUpdate">> = {};
+  if (input.requestText !== undefined && input.requestText !== before.specialRequests) {
+    patch.specialRequests = input.requestText;
+  }
+  if (input.status !== undefined && input.status !== before.otherNeedsStatus) patch.otherNeedsStatus = input.status;
+  if (input.coordinatorUpdate !== undefined && input.coordinatorUpdate !== before.coordinatorUpdate) {
+    patch.coordinatorUpdate = input.coordinatorUpdate;
+  }
+  if (Object.keys(patch).length === 0) return { status: "unchanged" };
+
+  const updated = await store.update(bookingId, { ...patch, updatedAt: new Date().toISOString() });
+  if (!updated) return { status: "not_found" };
+
+  await safeLog(
+    bookingId,
+    "OTHER_NEEDS_UPDATED",
+    "coordinator",
+    {
+      status: updated.otherNeedsStatus,
+      update: updated.coordinatorUpdate || null,
+      requestText: patch.specialRequests ?? null,
+    },
     before.phone,
   );
   return { status: "ok", booking: updated };
@@ -277,4 +440,28 @@ export async function removeBooking(bookingId: string, reason: ReasonCode, note:
   const deleted = await store.delete(bookingId);
   if (deleted) console.info(`[booking] removed ${bookingId}`);
   return deleted;
+}
+
+// ---------- Messages on a booking (family comments and coordinator replies) ----------
+
+export const MAX_MESSAGE_LENGTH = 1000;
+
+/**
+ * A family member comments on their booking, for example to ask for a change while it is being processed
+ * or after it is done. The comment is logged and the coordinator is alerted. Nothing is changed automatically.
+ * Returns null when the booking ID and phone do not match.
+ */
+export async function addFamilyComment(bookingId: string, phone: string, text: string): Promise<Booking | null> {
+  const booking = await getBookingStore().get(bookingId);
+  if (!booking || booking.phone !== phone) return null;
+  await logBookingEvent(bookingId, "FAMILY_COMMENT", "family", { text }, phone);
+  return booking;
+}
+
+/** Coordinator replies to the family. Shown on the family's Track page as a message from Janki Niwas. */
+export async function addCoordinatorReply(bookingId: string, text: string): Promise<boolean> {
+  const booking = await getBookingStore().get(bookingId);
+  if (!booking) return false;
+  await logBookingEvent(bookingId, "COORDINATOR_REPLY", "coordinator", { text }, booking.phone);
+  return true;
 }

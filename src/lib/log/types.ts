@@ -7,7 +7,7 @@
 //   pk = ENQ#<enquiry id>                    for contact enquiries
 //   sk = <ISO time>#<random suffix>          keeps events in order
 
-export type LogActor = "system" | "coordinator";
+export type LogActor = "system" | "coordinator" | "family";
 
 export interface LogItem {
   pk: string;

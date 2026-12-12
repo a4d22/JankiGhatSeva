@@ -8,6 +8,7 @@ import {
   isStayKind,
   isTransportMode,
   getSlot,
+  type ServiceKind,
   type AddOnId,
   type Gender,
   type PackageId,
@@ -73,6 +74,52 @@ function cleanText(value: unknown, max: number): string | null {
 }
 
 /**
+ * Checks one service request. `raw` uses the form field names: headcount, days, mode (transport only),
+ * pickupPoint, dropPoint and preferredTime. Used by the booking form and by the coordinator's edits.
+ */
+export function parseServiceItem(kind: ServiceKind, raw: Record<string, unknown>): ValidationResult<ServiceInput> {
+  const headcount = parseHeadcount(raw.headcount);
+  if (headcount === null) return { ok: false, code: "HEADCOUNT_INVALID" };
+
+  if (kind !== "TRANSPORT") {
+    let days: number | null = null;
+    if (kind === "FULL_STAY") {
+      const d = Number(raw.days);
+      if (!Number.isInteger(d) || d < 1 || d > MAX_DAYS) return { ok: false, code: "DAYS_INVALID" };
+      days = d;
+    }
+    return {
+      ok: true,
+      value: { kind, transportMode: null, headcount, days, pickupPoint: "", dropPoint: "", preferredTime: "" },
+    };
+  }
+
+  const mode = raw.mode;
+  if (!isTransportMode(mode)) return { ok: false, code: "TRANSPORT_INVALID" };
+  const pickupPoint = cleanText(raw.pickupPoint, MAX_PLACE_LENGTH);
+  const dropPoint = cleanText(raw.dropPoint, MAX_PLACE_LENGTH);
+  const preferredTime = cleanText(raw.preferredTime, MAX_TIME_LENGTH);
+  if (pickupPoint === null || dropPoint === null || preferredTime === null) {
+    return { ok: false, code: "SERVICE_TEXT_TOO_LONG" };
+  }
+  if (mode !== "DROP" && !pickupPoint) return { ok: false, code: "PICKUP_REQUIRED" };
+  if (mode !== "PICKUP" && !dropPoint) return { ok: false, code: "DROP_REQUIRED" };
+
+  return {
+    ok: true,
+    value: {
+      kind: "TRANSPORT",
+      transportMode: mode,
+      headcount,
+      days: null,
+      pickupPoint: mode !== "DROP" ? pickupPoint : "",
+      dropPoint: mode !== "PICKUP" ? dropPoint : "",
+      preferredTime,
+    },
+  };
+}
+
+/**
  * Checks the optional seating/stay services, transport, and special requests.
  * Nothing here is priced. Used by the booking form (to enable Continue) and by POST /api/bookings.
  */
@@ -87,53 +134,17 @@ export function parseServices(body: Record<string, unknown>): ValidationResult<S
     const s = item as Record<string, unknown>;
     if (!isStayKind(s.kind) || seen.has(s.kind)) return { ok: false, code: "SERVICE_INVALID" };
     seen.add(s.kind);
-
-    const headcount = parseHeadcount(s.headcount);
-    if (headcount === null) return { ok: false, code: "HEADCOUNT_INVALID" };
-
-    let days: number | null = null;
-    if (s.kind === "FULL_STAY") {
-      const d = Number(s.days);
-      if (!Number.isInteger(d) || d < 1 || d > MAX_DAYS) return { ok: false, code: "DAYS_INVALID" };
-      days = d;
-    }
-    services.push({
-      kind: s.kind,
-      transportMode: null,
-      headcount,
-      days,
-      pickupPoint: "",
-      dropPoint: "",
-      preferredTime: "",
-    });
+    const parsed = parseServiceItem(s.kind, s);
+    if (!parsed.ok) return parsed;
+    services.push(parsed.value);
   }
 
   const transport = body.transport;
   if (transport !== undefined && transport !== null) {
     if (typeof transport !== "object") return { ok: false, code: "TRANSPORT_INVALID" };
-    const tr = transport as Record<string, unknown>;
-    if (!isTransportMode(tr.mode)) return { ok: false, code: "TRANSPORT_INVALID" };
-    const headcount = parseHeadcount(tr.headcount);
-    if (headcount === null) return { ok: false, code: "HEADCOUNT_INVALID" };
-
-    const pickupPoint = cleanText(tr.pickupPoint, MAX_PLACE_LENGTH);
-    const dropPoint = cleanText(tr.dropPoint, MAX_PLACE_LENGTH);
-    const preferredTime = cleanText(tr.preferredTime, MAX_TIME_LENGTH);
-    if (pickupPoint === null || dropPoint === null || preferredTime === null) {
-      return { ok: false, code: "SERVICE_TEXT_TOO_LONG" };
-    }
-    if (tr.mode !== "DROP" && !pickupPoint) return { ok: false, code: "PICKUP_REQUIRED" };
-    if (tr.mode !== "PICKUP" && !dropPoint) return { ok: false, code: "DROP_REQUIRED" };
-
-    services.push({
-      kind: "TRANSPORT",
-      transportMode: tr.mode,
-      headcount,
-      days: null,
-      pickupPoint: tr.mode !== "DROP" ? pickupPoint : "",
-      dropPoint: tr.mode !== "PICKUP" ? dropPoint : "",
-      preferredTime,
-    });
+    const parsed = parseServiceItem("TRANSPORT", transport as Record<string, unknown>);
+    if (!parsed.ok) return parsed;
+    services.push(parsed.value);
   }
 
   const specialRequests = cleanText(body.specialRequests, MAX_SPECIAL_REQUESTS);

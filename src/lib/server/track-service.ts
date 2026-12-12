@@ -1,21 +1,23 @@
 import { getBookingStore } from "../db";
-import { amountPaid, balanceOf, type Booking, type ServiceRequest } from "../booking";
+import { settlement, type Booking, type Payment, type Refund, type ServiceRequest } from "../booking";
 import {
   isAddOnId,
+  isOtherNeedsStatus,
   isPackageId,
   isServiceKind,
   isTransportMode,
   type AddOnId,
+  type OtherNeedsStatus,
   type PackageId,
-  type ServiceKind,
   type ServiceStatus,
 } from "../catalog";
-import type { FamilyStatus, TimelineEntry, TrackResult } from "../track";
+import type { FamilyStatus, RefundView, TimelineEntry, TrackResult } from "../track";
 import type { LogItem } from "../log/types";
 import { bookingEvents, hashPhone, reasonFromData } from "./log-service";
 
 const STATUS_FROM_BOOKING: Record<Booking["status"], FamilyStatus> = {
   NEW_PENDING_CALL: "RECEIVED",
+  DISCUSSING_WITH_FAMILY: "DISCUSSING",
   CONFIRMED_ADVANCE_PAID: "CONFIRMED",
   ARRIVED_COMPLETED: "COMPLETED",
   CANCELLED: "CANCELLED",
@@ -25,18 +27,18 @@ function text(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
-function serviceRef(data: LogItem["data"]): ServiceKind | undefined {
-  return isServiceKind(data.kind) ? data.kind : undefined;
+function num(value: unknown): number {
+  return Number(value ?? 0);
 }
 
-/** Rebuilds one service request from its logged request details. */
+/** Rebuilds one service request from a logged snapshot. */
 function serviceFromData(data: LogItem["data"], status: ServiceStatus): ServiceRequest | null {
   if (!isServiceKind(data.kind)) return null;
   return {
     kind: data.kind,
     transportMode: isTransportMode(data.transportMode) ? data.transportMode : null,
-    headcount: Number(data.headcount ?? 0),
-    days: data.days === null || data.days === undefined ? null : Number(data.days),
+    headcount: num(data.headcount),
+    days: data.days === null || data.days === undefined ? null : num(data.days),
     pickupPoint: text(data.pickupPoint),
     dropPoint: text(data.dropPoint),
     preferredTime: text(data.preferredTime),
@@ -44,38 +46,110 @@ function serviceFromData(data: LogItem["data"], status: ServiceStatus): ServiceR
   };
 }
 
+/**
+ * Replays the service events in order, so a removed booking shows what it currently holds.
+ * Each SERVICE_* event stores a full snapshot, so the replay is simple.
+ */
+function replayServices(events: LogItem[]): ServiceRequest[] {
+  let services: ServiceRequest[] = [];
+  const upsert = (svc: ServiceRequest) => {
+    services = [...services.filter((s) => s.kind !== svc.kind), svc];
+  };
+  for (const e of events) {
+    switch (e.type) {
+      case "SERVICE_REQUESTED":
+      case "SERVICE_ADDED": {
+        const svc = serviceFromData(e.data, "REQUESTED");
+        if (svc) upsert(svc);
+        break;
+      }
+      case "SERVICE_UPDATED": {
+        const kind = e.data.kind;
+        const current = services.find((s) => s.kind === kind);
+        const svc = serviceFromData(e.data, current?.status ?? "REQUESTED");
+        if (svc) upsert(svc);
+        break;
+      }
+      case "SERVICE_REMOVED":
+        services = services.filter((s) => s.kind !== e.data.kind);
+        break;
+      case "SERVICE_CONFIRMED":
+      case "SERVICE_DECLINED": {
+        const status: ServiceStatus = e.type === "SERVICE_CONFIRMED" ? "CONFIRMED" : "DECLINED";
+        services = services.map((s) => (s.kind === e.data.kind ? { ...s, status } : s));
+        break;
+      }
+      default:
+        break;
+    }
+  }
+  return services;
+}
+
 /** Turns log events into the timeline families see. Internal notes are never included. */
 function timelineFromEvents(events: LogItem[]): TimelineEntry[] {
   const entries: TimelineEntry[] = [];
   for (const e of events) {
+    const service = isServiceKind(e.data.kind) ? e.data.kind : undefined;
     switch (e.type) {
       case "CREATED":
         entries.push({ at: e.at, kind: "RECEIVED" });
         break;
       case "STATUS": {
         const status = e.data.status;
+        if (status === "DISCUSSING_WITH_FAMILY") entries.push({ at: e.at, kind: "DISCUSSING" });
         if (status === "CONFIRMED_ADVANCE_PAID") entries.push({ at: e.at, kind: "CONFIRMED" });
         if (status === "ARRIVED_COMPLETED") entries.push({ at: e.at, kind: "COMPLETED" });
         break;
       }
       case "PAYMENT":
       case "ADVANCE": // older name for the same event
-        entries.push({ at: e.at, kind: "PAYMENT", amount: Number(e.data.amount ?? 0) });
+        entries.push({ at: e.at, kind: "PAYMENT", amount: num(e.data.amount) });
+        break;
+      case "BOOKING_FEE":
+        entries.push({ at: e.at, kind: "BOOKING_FEE", amount: num(e.data.amount) });
         break;
       case "PAYMENT_ADJUSTED":
-        entries.push({ at: e.at, kind: "PAYMENT_ADJUSTED", amount: Number(e.data.amount ?? 0), note: text(e.data.note) || undefined });
+        entries.push({ at: e.at, kind: "PAYMENT_ADJUSTED", amount: num(e.data.amount), note: text(e.data.note) || undefined });
+        break;
+      case "REFUND":
+        entries.push({
+          at: e.at,
+          kind: "REFUND",
+          amount: num(e.data.amount),
+          reference: text(e.data.reference) || undefined,
+          note: text(e.data.note) || undefined,
+        });
         break;
       case "ESTIMATE_REVISED":
-        entries.push({ at: e.at, kind: "ESTIMATE_REVISED", amount: Number(e.data.to ?? 0), note: text(e.data.note) || undefined });
+        entries.push({ at: e.at, kind: "ESTIMATE_REVISED", amount: num(e.data.to), note: text(e.data.note) || undefined });
         break;
       case "SERVICE_REQUESTED":
-        entries.push({ at: e.at, kind: "SERVICE_REQUESTED", service: serviceRef(e.data) });
+        entries.push({ at: e.at, kind: "SERVICE_REQUESTED", service });
+        break;
+      case "SERVICE_ADDED":
+        entries.push({ at: e.at, kind: "SERVICE_ADDED", service });
+        break;
+      case "SERVICE_UPDATED":
+        entries.push({ at: e.at, kind: "SERVICE_UPDATED", service });
+        break;
+      case "SERVICE_REMOVED":
+        entries.push({ at: e.at, kind: "SERVICE_REMOVED", service });
         break;
       case "SERVICE_CONFIRMED":
-        entries.push({ at: e.at, kind: "SERVICE_CONFIRMED", service: serviceRef(e.data) });
+        entries.push({ at: e.at, kind: "SERVICE_CONFIRMED", service });
         break;
       case "SERVICE_DECLINED":
-        entries.push({ at: e.at, kind: "SERVICE_DECLINED", service: serviceRef(e.data) });
+        entries.push({ at: e.at, kind: "SERVICE_DECLINED", service });
+        break;
+      case "FAMILY_COMMENT":
+        entries.push({ at: e.at, kind: "FAMILY_COMMENT", note: text(e.data.text) || undefined });
+        break;
+      case "COORDINATOR_REPLY":
+        entries.push({ at: e.at, kind: "COORDINATOR_REPLY", note: text(e.data.text) || undefined });
+        break;
+      case "OTHER_NEEDS_UPDATED":
+        entries.push({ at: e.at, kind: "OTHER_NEEDS_UPDATED", note: text(e.data.update) || undefined });
         break;
       case "CANCELLED":
         entries.push({ at: e.at, kind: "CANCELLED", ...reasonFromData(e.data) });
@@ -96,7 +170,10 @@ function timelineFromEvents(events: LogItem[]): TimelineEntry[] {
   return entries;
 }
 
-/** Service entries show the family's option. The service status comes from the booking record. */
+function refundViews(refunds: readonly Refund[]): RefundView[] {
+  return refunds.map((r) => ({ at: r.at, amount: r.amount, type: r.type, reference: r.reference }));
+}
+
 function fromBooking(booking: Booking, events: LogItem[]): TrackResult {
   const cancelled = events.filter((e) => e.type === "CANCELLED").pop();
   let timeline = timelineFromEvents(events);
@@ -106,6 +183,7 @@ function fromBooking(booking: Booking, events: LogItem[]): TrackResult {
     for (const p of booking.payments) timeline.push({ at: p.at, kind: "PAYMENT", amount: p.amount });
   }
   const status = STATUS_FROM_BOOKING[booking.status];
+  const money = settlement(booking);
   return {
     bookingId: booking.bookingId,
     arrivalDate: booking.arrivalDate,
@@ -114,10 +192,16 @@ function fromBooking(booking: Booking, events: LogItem[]): TrackResult {
     addOns: booking.addOns,
     estimatedTotal: booking.estimatedTotal,
     currentEstimate: booking.currentEstimate,
-    amountPaid: amountPaid(booking.payments),
-    balance: balanceOf(booking),
+    amountPaid: money.received,
+    refunded: money.refunded,
+    retained: money.retained,
+    balance: money.balance,
+    refundDue: money.refundDue,
+    refunds: refundViews(booking.refunds),
     services: booking.services,
     specialRequests: booking.specialRequests,
+    otherNeedsStatus: booking.otherNeedsStatus,
+    coordinatorUpdate: booking.coordinatorUpdate,
     status,
     ...(status === "CANCELLED" && cancelled ? reasonFromData(cancelled.data) : {}),
     cancelRequestPending: Boolean(booking.cancelRequest),
@@ -125,31 +209,38 @@ function fromBooking(booking: Booking, events: LogItem[]): TrackResult {
   };
 }
 
-/** A removed booking is no longer in the table, so its state is rebuilt from the log. */
+/** A removed booking is no longer in the table, so everything is rebuilt from the log. */
 function fromLog(bookingId: string, events: LogItem[]): TrackResult | null {
   const created = events.find((e) => e.type === "CREATED");
   if (!created) return null;
   const removed = events.filter((e) => e.type === "REMOVED").pop();
 
-  const estimatedTotal = Number(created.data.estimatedTotal ?? 0);
+  const estimatedTotal = num(created.data.estimatedTotal);
   const revisions = events.filter((e) => e.type === "ESTIMATE_REVISED");
-  const currentEstimate = revisions.length > 0 ? Number(revisions[revisions.length - 1].data.to ?? 0) : estimatedTotal;
+  const currentEstimate = revisions.length > 0 ? num(revisions[revisions.length - 1].data.to) : estimatedTotal;
 
-  const paid = events
-    .filter((e) => e.type === "PAYMENT" || e.type === "PAYMENT_ADJUSTED" || e.type === "ADVANCE")
-    .reduce((sum, e) => sum + Number(e.data.amount ?? 0), 0);
+  const payments: Payment[] = events
+    .filter((e) => e.type === "PAYMENT" || e.type === "PAYMENT_ADJUSTED" || e.type === "BOOKING_FEE" || e.type === "ADVANCE")
+    .map((e) => ({
+      amount: num(e.data.amount),
+      at: e.at,
+      note: text(e.data.note),
+      nonRefundable: e.type === "BOOKING_FEE",
+    }));
+  const refunds: Refund[] = events
+    .filter((e) => e.type === "REFUND")
+    .map((e) => ({
+      amount: num(e.data.amount),
+      at: e.at,
+      type: e.data.refundType === "FULL" ? "FULL" : "PARTIAL",
+      reference: text(e.data.reference),
+      note: text(e.data.note),
+    }));
+  const money = settlement({ status: "CANCELLED", currentEstimate, payments, refunds });
 
-  const services: ServiceRequest[] = [];
-  for (const requested of events.filter((e) => e.type === "SERVICE_REQUESTED")) {
-    const kind = requested.data.kind;
-    if (!isServiceKind(kind)) continue;
-    const decision = events
-      .filter((e) => (e.type === "SERVICE_CONFIRMED" || e.type === "SERVICE_DECLINED") && e.data.kind === kind)
-      .pop();
-    const status: ServiceStatus = decision?.type === "SERVICE_CONFIRMED" ? "CONFIRMED" : decision ? "DECLINED" : "REQUESTED";
-    const service = serviceFromData(requested.data, status);
-    if (service) services.push(service);
-  }
+  const lastNeeds = events.filter((e) => e.type === "OTHER_NEEDS_UPDATED").pop();
+  const needsStatus: OtherNeedsStatus = isOtherNeedsStatus(lastNeeds?.data.status) ? lastNeeds.data.status : "OPEN";
+  const requestText = lastNeeds && typeof lastNeeds.data.requestText === "string" ? lastNeeds.data.requestText : null;
 
   const packageId: PackageId = isPackageId(created.data.packageId) ? created.data.packageId : "essential";
   const addOns = text(created.data.addOns)
@@ -165,10 +256,16 @@ function fromLog(bookingId: string, events: LogItem[]): TrackResult | null {
     addOns,
     estimatedTotal,
     currentEstimate,
-    amountPaid: paid,
-    balance: currentEstimate - paid,
-    services,
-    specialRequests: text(created.data.specialRequests),
+    amountPaid: money.received,
+    refunded: money.refunded,
+    retained: money.retained,
+    balance: 0,
+    refundDue: money.refundDue,
+    refunds: refundViews(refunds),
+    services: replayServices(events),
+    specialRequests: requestText ?? text(created.data.specialRequests),
+    otherNeedsStatus: needsStatus,
+    coordinatorUpdate: lastNeeds ? text(lastNeeds.data.update) : "",
     status: removed ? "REMOVED" : "CANCELLED",
     ...(removed ? reasonFromData(removed.data) : {}),
     timeline: timelineFromEvents(events),

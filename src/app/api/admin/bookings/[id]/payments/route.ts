@@ -7,9 +7,9 @@ const MAX_AMOUNT = 10_000_000;
 const MAX_NOTE_LENGTH = 500;
 
 /**
- * POST /api/admin/bookings/[id]/payments  { amount, note? }
- * A positive amount records money received. A negative amount is a correction and needs a note.
- * Payments are appended to the record and the log. Nothing is edited or deleted.
+ * POST /api/admin/bookings/[id]/payments  { amount, note?, nonRefundable? }
+ * A positive amount records money received. nonRefundable: true marks the booking fee, which is kept on cancellation.
+ * A negative amount is a correction and needs a note. Payments are appended. Nothing is edited or deleted.
  */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   if (!(await isAdminRequest())) return jsonError("UNAUTHORIZED", 401);
@@ -27,7 +27,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (note.length > MAX_NOTE_LENGTH) return jsonError("INVALID_BODY", 400);
   if (amount < 0 && note.length === 0) return jsonError("NOTE_REQUIRED", 400);
 
-  const booking = await recordPayment(id, amount, note);
+  const nonRefundable = body.nonRefundable === true;
+  if (nonRefundable && amount < 0) return jsonError("INVALID_BODY", 400);
+
+  const booking = await recordPayment(id, amount, note, nonRefundable);
   if (!booking) return jsonError("NOT_FOUND", 404);
   return NextResponse.json({ booking });
 }

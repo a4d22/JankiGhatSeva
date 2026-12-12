@@ -19,6 +19,7 @@ const VIEWS: readonly View[] = ["track", "result", "history-bookings", "history-
 
 const STATUS_STYLE: Record<TrackResult["status"], string> = {
   RECEIVED: "bg-amber-50 text-amber-800 ring-amber-200",
+  DISCUSSING: "bg-sky-50 text-sky-800 ring-sky-200",
   CONFIRMED: "bg-green-50 text-green-800 ring-green-200",
   COMPLETED: "bg-stone-100 text-stone-700 ring-stone-200",
   CANCELLED: "bg-red-50 text-red-800 ring-red-200",
@@ -410,11 +411,31 @@ function ResultCard({ result, phone }: { result: TrackResult; phone: string }) {
         </div>
         <div className="col-span-2 rounded-xl bg-brand-soft/60 px-4 py-3">
           <dt className="text-[11px] font-medium uppercase tracking-wide text-brand-dark">
-            {result.balance > 0 ? t("track.balance") : result.balance < 0 ? t("track.refundDue") : t("track.paidInFull")}
+            {result.refundDue > 0 ? t("track.refundDue") : result.balance > 0 ? t("track.balance") : t("track.paidInFull")}
           </dt>
-          <dd className="mt-0.5 text-lg font-semibold text-ink">{formatRupees(Math.abs(result.balance), lang)}</dd>
+          <dd className="mt-0.5 text-lg font-semibold text-ink">{formatRupees(result.refundDue > 0 ? result.refundDue : result.balance, lang)}</dd>
         </div>
       </dl>
+
+      {(result.refunded > 0 || result.retained > 0 || result.refunds.length > 0) && (
+        <div className="flex flex-col gap-2 rounded-xl border border-line-soft px-4 py-3 text-sm">
+          {result.retained > 0 && (
+            <p className="text-xs text-muted">
+              {t("track.retained")}: <span className="font-semibold text-ink">{formatRupees(result.retained, lang)}</span>
+            </p>
+          )}
+          {result.refunded > 0 && (
+            <p className="text-xs text-muted">
+              {t("track.refunded")}: <span className="font-semibold text-ink">{formatRupees(result.refunded, lang)}</span>
+            </p>
+          )}
+          {result.refunds.map((r, i) => (
+            <p key={`${r.at}-${i}`} className="text-xs text-muted">
+              {formatRupees(r.amount, lang)} · {t(`admin.refund.type.${r.type}`)} · {t("admin.refund.reference")}: {r.reference}
+            </p>
+          ))}
+        </div>
+      )}
 
       {result.services.length > 0 && (
         <div className="rounded-xl border border-line-soft px-4 py-3">
@@ -428,10 +449,12 @@ function ResultCard({ result, phone }: { result: TrackResult; phone: string }) {
         </div>
       )}
 
-      {result.specialRequests && (
+      {(result.specialRequests || result.coordinatorUpdate) && (
         <div className="rounded-xl bg-stone-50 px-4 py-3">
           <p className="text-[11px] font-medium uppercase tracking-wide text-muted">{t("svc.otherTitle")}</p>
-          <p className="mt-0.5 whitespace-pre-line text-sm text-ink">{result.specialRequests}</p>
+          {result.specialRequests && <p className="mt-0.5 whitespace-pre-line text-sm text-ink">{result.specialRequests}</p>}
+          <p className="mt-2 text-xs font-medium text-brand-dark">{t(`needs.status.${result.otherNeedsStatus}`)}</p>
+          {result.coordinatorUpdate && <p className="mt-1 whitespace-pre-line text-sm text-ink">{result.coordinatorUpdate}</p>}
         </div>
       )}
 
@@ -459,12 +482,17 @@ function ResultCard({ result, phone }: { result: TrackResult; phone: string }) {
               <div className="min-w-0">
                 <p className="text-sm text-ink">
                   {t(`timeline.${entry.kind}`)}
-                  {(entry.kind === "PAYMENT" || entry.kind === "PAYMENT_ADJUSTED" || entry.kind === "ESTIMATE_REVISED") &&
+                  {(["PAYMENT", "BOOKING_FEE", "PAYMENT_ADJUSTED", "REFUND", "ESTIMATE_REVISED"] as const).includes(entry.kind as "PAYMENT") &&
                     entry.amount !== undefined && <span className="font-semibold"> · {formatRupees(entry.amount, lang)}</span>}
                   {entry.service && <span className="text-muted"> · {t(`svc.kind.${entry.service}`)}</span>}
                   {entry.reason && <span className="text-muted"> · {t(`reason.${entry.reason}`)}</span>}
                 </p>
-                {entry.note && <p className="text-xs text-muted">{entry.note}</p>}
+                {entry.note && <p className="whitespace-pre-line text-xs text-muted">{entry.note}</p>}
+                {entry.reference && (
+                  <p className="text-xs text-muted">
+                    {t("admin.refund.reference")}: {entry.reference}
+                  </p>
+                )}
                 <p className="text-[11px] text-muted">
                   {new Date(entry.at).toLocaleString(lang === "hi" ? "hi-IN" : "en-IN", {
                     timeZone: "Asia/Kolkata",
@@ -477,6 +505,8 @@ function ResultCard({ result, phone }: { result: TrackResult; phone: string }) {
           ))}
         </ol>
       </div>
+
+      {!isRemoved && <MessageForm bookingId={result.bookingId} phone={phone} />}
 
       {canAskToCancel && !pending && (
         <div className="flex flex-col gap-3 border-t border-line-soft pt-4">
@@ -545,5 +575,56 @@ function ResultCard({ result, phone }: { result: TrackResult; phone: string }) {
 
       <p className="text-center text-xs font-medium text-green-700">{t("track.saved")}</p>
     </section>
+  );
+}
+
+/** Family message or change request on their booking. The coordinator reads it and replies or updates the booking. */
+function MessageForm({ bookingId, phone }: { bookingId: string; phone: string }) {
+  const { t, tError } = useLanguage();
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function send() {
+    setBusy(true);
+    setError(null);
+    try {
+      await postJson("/api/track/comment", { bookingId, phone, text: text.trim() });
+      setText("");
+      setSent(true);
+    } catch (err) {
+      setError(tError(err instanceof ApiError ? err.code : "generic"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-2 border-t border-line-soft pt-4">
+      <p className="text-sm font-semibold text-ink">{t("msg.title")}</p>
+      <p className="text-xs leading-relaxed text-muted">{t("msg.sub")}</p>
+      <textarea
+        rows={3}
+        maxLength={1000}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          setSent(false);
+        }}
+        aria-label={t("msg.title")}
+        className="field min-h-20 resize-y py-2.5"
+      />
+      {error && (
+        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-800">
+          {error}
+        </p>
+      )}
+      {sent && <p className="text-xs font-medium text-green-700">{t("msg.sent")}</p>}
+      <button type="button" disabled={busy || text.trim().length === 0} onClick={send} className="btn btn-secondary w-full">
+        <Send className="h-4 w-4" aria-hidden="true" />
+        {t("msg.send")}
+      </button>
+    </div>
   );
 }

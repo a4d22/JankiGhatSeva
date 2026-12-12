@@ -60,6 +60,7 @@ export type Gender = (typeof GENDERS)[number];
 
 export const BOOKING_STATUSES = [
   "NEW_PENDING_CALL",
+  "DISCUSSING_WITH_FAMILY",
   "CONFIRMED_ADVANCE_PAID",
   "ARRIVED_COMPLETED",
   "CANCELLED",
@@ -159,4 +160,21 @@ export function getSlot(id: SlotId) {
 
 export function computeEstimatedTotal(packageId: PackageId, addOns: readonly AddOnId[]): number {
   return addOns.reduce((sum, addOn) => sum + ADDON_PRICE[addOn], PACKAGE_PRICE[packageId]);
+}
+
+/** Amount collected at booking that is never refunded. Placeholder until Janki Niwas confirms it. */
+export const NON_REFUNDABLE_BOOKING_FEE = 100;
+
+export const OTHER_NEEDS_STATUSES = ["OPEN", "ARRANGED", "NOT_POSSIBLE"] as const;
+export type OtherNeedsStatus = (typeof OTHER_NEEDS_STATUSES)[number];
+
+export function isOtherNeedsStatus(value: unknown): value is OtherNeedsStatus {
+  return typeof value === "string" && (OTHER_NEEDS_STATUSES as readonly string[]).includes(value);
+}
+
+export const REFUND_TYPES = ["FULL", "PARTIAL"] as const;
+export type RefundType = (typeof REFUND_TYPES)[number];
+
+export function isRefundType(value: unknown): value is RefundType {
+  return typeof value === "string" && (REFUND_TYPES as readonly string[]).includes(value);
 }
