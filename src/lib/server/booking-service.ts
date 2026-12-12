@@ -1,6 +1,6 @@
 import { randomInt } from "node:crypto";
-import { computeEstimatedTotal, type BookingStatus, type ReasonCode } from "../catalog";
-import type { Booking, BookingPatch } from "../booking";
+import { computeEstimatedTotal, type BookingStatus, type ReasonCode, type ServiceKind } from "../catalog";
+import { amountPaid, balanceOf, type Booking, type BookingPatch, type Payment, type ServiceRequest } from "../booking";
 import { BookingIdConflictError, getBookingStore } from "../db";
 import { istToday } from "../time";
 import type { BookingDraft } from "../validation";
@@ -44,6 +44,20 @@ async function safeLog(...args: Parameters<typeof logBookingEvent>): Promise<voi
   }
 }
 
+/** Flat values for the log. Null where a field does not apply to the service. */
+export function serviceLogData(service: ServiceRequest): Record<string, string | number | null> {
+  return {
+    kind: service.kind,
+    option: service.option,
+    transportMode: service.transportMode,
+    headcount: service.headcount,
+    days: service.days,
+    pickupPoint: service.pickupPoint || null,
+    dropPoint: service.dropPoint || null,
+    preferredTime: service.preferredTime || null,
+  };
+}
+
 export async function createBooking(
   phone: string,
   phoneVerified: boolean,
@@ -54,6 +68,8 @@ export async function createBooking(
   const store = getBookingStore();
   const timestamp = now.toISOString();
   const year = istToday(now).slice(0, 4);
+  // Recomputed on the server: never trust a client-supplied total.
+  const estimate = computeEstimatedTotal(draft.packageId, draft.addOns);
 
   const fields = {
     status: "NEW_PENDING_CALL" as BookingStatus,
@@ -68,9 +84,11 @@ export async function createBooking(
     deceasedGender: draft.deceasedGender,
     packageId: draft.packageId,
     addOns: draft.addOns,
-    // Recomputed on the server: never trust a client-supplied total.
-    estimatedTotal: computeEstimatedTotal(draft.packageId, draft.addOns),
-    advancePaid: 0,
+    estimatedTotal: estimate,
+    currentEstimate: estimate,
+    payments: [] as Payment[],
+    services: draft.services.map((s) => ({ ...s, status: "REQUESTED" as const })),
+    specialRequests: draft.specialRequests,
     coordinatorNotes: "",
     createdAt: timestamp,
     updatedAt: timestamp,
@@ -88,7 +106,12 @@ export async function createBooking(
         packageId: booking.packageId,
         addOns: booking.addOns.join(","),
         estimatedTotal: booking.estimatedTotal,
+        specialRequests: booking.specialRequests || null,
       }, phone);
+
+      for (const service of booking.services) {
+        await safeLog(booking.bookingId, "SERVICE_REQUESTED", "system", serviceLogData(service), phone);
+      }
 
       // Awaited (not fire-and-forget) so serverless runtimes do not stop it early. Never throws.
       await notifyNewBookingEmail(booking);
@@ -102,6 +125,8 @@ export async function createBooking(
         packageId: booking.packageId,
         addOns: booking.addOns,
         estimatedTotal: booking.estimatedTotal,
+        services: booking.services,
+        specialRequests: booking.specialRequests,
       });
       return booking;
     } catch (err) {
@@ -114,7 +139,6 @@ export async function createBooking(
 
 export interface AdminUpdateInput {
   status?: BookingStatus;
-  advancePaid?: number;
   coordinatorNotes?: string;
   /** Required when status is CANCELLED. */
   reason?: ReasonCode;
@@ -132,7 +156,6 @@ export async function adminUpdateBooking(bookingId: string, input: AdminUpdateIn
 
   const patch: Omit<BookingPatch, "updatedAt"> = {};
   if (input.status !== undefined) patch.status = input.status;
-  if (input.advancePaid !== undefined) patch.advancePaid = input.advancePaid;
   if (input.coordinatorNotes !== undefined) patch.coordinatorNotes = input.coordinatorNotes;
 
   const updated = await store.update(bookingId, { ...patch, updatedAt: new Date().toISOString() });
@@ -149,11 +172,92 @@ export async function adminUpdateBooking(bookingId: string, input: AdminUpdateIn
     }
   }
 
-  if (input.advancePaid !== undefined && input.advancePaid !== before.advancePaid) {
-    await safeLog(bookingId, "ADVANCE", "coordinator", { amount: input.advancePaid }, before.phone);
-  }
-
   return updated;
+}
+
+/**
+ * Records money received (positive) or a correction (negative). Payments are appended, never edited.
+ * Returns null if the booking does not exist.
+ */
+export async function recordPayment(bookingId: string, amount: number, note: string): Promise<Booking | null> {
+  const store = getBookingStore();
+  const before = await store.get(bookingId);
+  if (!before) return null;
+
+  const at = new Date().toISOString();
+  const payments: Payment[] = [...before.payments, { amount, at, note }];
+  const updated = await store.update(bookingId, { payments, updatedAt: at });
+  if (!updated) return null;
+
+  await safeLog(
+    bookingId,
+    amount < 0 ? "PAYMENT_ADJUSTED" : "PAYMENT",
+    "coordinator",
+    {
+      amount,
+      note: note || null,
+      totalPaid: amountPaid(payments),
+      balance: balanceOf(updated),
+    },
+    before.phone,
+  );
+  return updated;
+}
+
+export type ReviseEstimateResult = { status: "ok"; booking: Booking } | { status: "not_found" } | { status: "unchanged" };
+
+/** Changes the estimate after discussion with the family. The original estimate is kept on the record and in the log. */
+export async function reviseEstimate(bookingId: string, amount: number, note: string): Promise<ReviseEstimateResult> {
+  const store = getBookingStore();
+  const before = await store.get(bookingId);
+  if (!before) return { status: "not_found" };
+  if (amount === before.currentEstimate) return { status: "unchanged" };
+
+  const updated = await store.update(bookingId, { currentEstimate: amount, updatedAt: new Date().toISOString() });
+  if (!updated) return { status: "not_found" };
+
+  await safeLog(
+    bookingId,
+    "ESTIMATE_REVISED",
+    "coordinator",
+    { from: before.currentEstimate, to: amount, note: note || null, balance: balanceOf(updated) },
+    before.phone,
+  );
+  return { status: "ok", booking: updated };
+}
+
+export type ServiceDecisionResult =
+  | { status: "ok"; booking: Booking }
+  | { status: "not_found" }
+  | { status: "no_service" }
+  | { status: "unchanged" };
+
+/** Confirms or declines one service request (seating/stay or transport). */
+export async function decideService(
+  bookingId: string,
+  kind: ServiceKind,
+  decision: "CONFIRMED" | "DECLINED",
+): Promise<ServiceDecisionResult> {
+  const store = getBookingStore();
+  const before = await store.get(bookingId);
+  if (!before) return { status: "not_found" };
+
+  const current = before.services.find((s) => s.kind === kind);
+  if (!current) return { status: "no_service" };
+  if (current.status === decision) return { status: "unchanged" };
+
+  const services = before.services.map((s) => (s.kind === kind ? { ...s, status: decision } : s));
+  const updated = await store.update(bookingId, { services, updatedAt: new Date().toISOString() });
+  if (!updated) return { status: "not_found" };
+
+  await safeLog(
+    bookingId,
+    decision === "CONFIRMED" ? "SERVICE_CONFIRMED" : "SERVICE_DECLINED",
+    "coordinator",
+    { kind },
+    before.phone,
+  );
+  return { status: "ok", booking: updated };
 }
 
 /**

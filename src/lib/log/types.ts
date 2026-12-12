@@ -12,7 +12,7 @@ export type LogActor = "system" | "coordinator";
 export interface LogItem {
   pk: string;
   sk: string;
-  type: string; // CREATED | STATUS | ADVANCE | CANCELLED | REMOVED | ENQUIRY | ENQUIRY_STATUS
+  type: string; // CREATED | SERVICE_REQUESTED | SERVICE_CONFIRMED | SERVICE_DECLINED | STATUS | PAYMENT | PAYMENT_ADJUSTED | ESTIMATE_REVISED | CANCEL_REQUESTED | CANCEL_DECLINED | CANCELLED | REMOVED | ENQUIRY | ENQUIRY_STATUS (ADVANCE = older name for PAYMENT)
   at: string; // ISO timestamp
   actor: LogActor;
   phoneHash?: string; // keyed hash of the phone, lets a family find their history after removal

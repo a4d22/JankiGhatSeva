@@ -1,10 +1,11 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { BedDouble, Check, Flame, Package, Ship, TreePine, type LucideIcon } from "lucide-react";
+import { Check, Flame, Package, Ship, TreePine, type LucideIcon } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
 import type { WizardForm } from "@/components/booking/BookingWizard";
 import { InfoSections } from "@/components/booking/InfoSections";
+import { ServicesSection } from "@/components/booking/ServicesSection";
 import {
   ADDON_IDS,
   ADDON_PRICE,
@@ -29,12 +30,13 @@ const PACKAGE_ICON: Record<PackageId, LucideIcon> = {
 const ADDON_ICON: Record<AddOnId, LucideIcon> = {
   premium_wood: TreePine,
   asthi_visarjan: Ship,
-  janki_niwas_room: BedDouble,
 };
 
 interface Props {
   form: WizardForm;
   now: Date | null;
+  /** Error code from the service choices, or null when they are valid. */
+  servicesError: string | null;
   onChange: (patch: Partial<WizardForm>) => void;
   onContinue: () => void;
 }
@@ -55,7 +57,7 @@ function Section({ n, id, title, children }: { n: number; id: string; title: str
   );
 }
 
-export function ScheduleStep({ form, now, onChange, onContinue }: Props) {
+export function ScheduleStep({ form, now, servicesError, onChange, onContinue }: Props) {
   const { t, lang } = useLanguage();
 
   if (!now) {
@@ -70,7 +72,7 @@ export function ScheduleStep({ form, now, onChange, onContinue }: Props) {
     form.arrivalSlot !== "" &&
     !isSlotPast(form.arrivalDate, SLOTS.find((s) => s.id === form.arrivalSlot)?.startMinutes ?? 0, now);
   const dateValid = isBookableDate(form.arrivalDate, BOOKABLE_DAYS_AHEAD, now);
-  const canContinue = dateValid && slotAvailable;
+  const canContinue = dateValid && slotAvailable && servicesError === null;
   const total = computeEstimatedTotal(form.packageId, form.addOns);
 
   function toggleAddOn(id: AddOnId) {
@@ -232,6 +234,10 @@ export function ScheduleStep({ form, now, onChange, onContinue }: Props) {
             );
           })}
         </div>
+      </Section>
+
+      <Section n={5} id="services-heading" title={t("svc.title")}>
+        <ServicesSection form={form} error={servicesError} onChange={onChange} />
       </Section>
 
       <InfoSections />

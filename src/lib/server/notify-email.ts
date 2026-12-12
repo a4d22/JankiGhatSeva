@@ -2,8 +2,8 @@
 // Setup: create the topic, subscribe email addresses to it, and set NOTIFY_SNS_TOPIC_ARN.
 // If the variable is unset, alerts are simply off. Sending never blocks or fails a booking.
 import { PublishCommand, SNSClient } from "@aws-sdk/client-sns";
-import type { Booking } from "../booking";
-import { getSlot } from "../catalog";
+import type { Booking, ServiceRequest } from "../booking";
+import { getSlot, type SupportOption, type TransportMode } from "../catalog";
 import { formatRupees, formatYmd } from "../time";
 
 export function alertsEnabled(): boolean {
@@ -29,12 +29,38 @@ function snsClient(): SNSClient {
   return client;
 }
 
+const SUPPORT_LABEL: Record<SupportOption, string> = {
+  seating: "Seating",
+  seating_refreshment: "Seating + refreshment",
+  waiting_place: "Waiting place",
+  full_service: "Full service (stay)",
+};
+
+const TRANSPORT_LABEL: Record<TransportMode, string> = {
+  PICKUP: "Pick-up only",
+  DROP: "Drop-off only",
+  BOTH: "Pick-up and drop-off",
+};
+
+function serviceSummary(s: ServiceRequest): string {
+  if (s.kind === "SUPPORT") {
+    const label = s.option ? SUPPORT_LABEL[s.option] : "Support";
+    return `${label}, ${s.headcount} people${s.days ? `, ${s.days} day(s)` : ""}`;
+  }
+  const label = s.transportMode ? TRANSPORT_LABEL[s.transportMode] : "Transport";
+  const places = [
+    s.pickupPoint ? `pick-up at ${s.pickupPoint}` : "",
+    s.dropPoint ? `drop at ${s.dropPoint}` : "",
+    s.preferredTime ? `time: ${s.preferredTime}` : "",
+  ].filter(Boolean);
+  return `Transport (people only): ${label}, ${s.headcount} people${places.length ? `, ${places.join(", ")}` : ""}`;
+}
+
 function bookingEmail(b: Booking): { subject: string; body: string } {
   const slot = getSlot(b.arrivalSlot).label;
   const services = [b.packageId === "complete" ? "Complete Antyeshti Package" : "Essential Wood Pyre Slot"];
   if (b.addOns.includes("premium_wood")) services.push("Premium Wood Upgrade");
   if (b.addOns.includes("asthi_visarjan")) services.push("Ganga Asthi Visarjan Boat & Kalash");
-  if (b.addOns.includes("janki_niwas_room")) services.push("Room inquiry (call)");
 
   const subject = `New booking ${b.bookingId} for ${formatYmd(b.arrivalDate, "en")}`;
   const body = [
@@ -46,6 +72,10 @@ function bookingEmail(b: Booking): { subject: string; body: string } {
     `Deceased:    ${b.deceasedName}, age ${b.deceasedAge}, ${b.deceasedGender}`,
     `Services:    ${services.join("; ")}`,
     `Estimated:   ${formatRupees(b.estimatedTotal, "en")}`,
+    ...(b.services.length > 0
+      ? ["Requested (coordinator to discuss; not priced online):", ...b.services.map((s) => `  - ${serviceSummary(s)}`)]
+      : []),
+    ...(b.specialRequests ? [`Other needs:  ${b.specialRequests}`] : []),
     "",
     ...(adminDashboardUrl() ? [`Open the dashboard to confirm the booking and update the status: ${adminDashboardUrl()}`] : []),
   ].join("\n");

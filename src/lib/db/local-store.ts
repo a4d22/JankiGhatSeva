@@ -2,7 +2,7 @@
 // Intended for `npm run dev` only. Data is NOT shared between machines or serverless instances.
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import type { Booking, BookingPatch } from "../booking";
+import { normalizeBooking, type Booking, type BookingPatch, type StoredBooking } from "../booking";
 import { BookingIdConflictError, type BookingStore } from "./types";
 
 const FILE = path.join(process.cwd(), ".local-bookings.json");
@@ -11,7 +11,7 @@ function readAll(): Booking[] {
   if (!existsSync(FILE)) return [];
   try {
     const parsed: unknown = JSON.parse(readFileSync(FILE, "utf8"));
-    return Array.isArray(parsed) ? (parsed as Booking[]) : [];
+    return Array.isArray(parsed) ? (parsed as StoredBooking[]).map(normalizeBooking) : [];
   } catch {
     return [];
   }

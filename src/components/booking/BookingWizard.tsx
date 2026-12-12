@@ -8,8 +8,17 @@ import { ScheduleStep } from "@/components/booking/ScheduleStep";
 import { DetailsStep } from "@/components/booking/DetailsStep";
 import { ConfirmationStep } from "@/components/booking/ConfirmationStep";
 import { ApiError, getJson, postJson } from "@/lib/client-api";
-import { normalizeIndianMobile } from "@/lib/validation";
-import { getSlot, RECOMMENDED_PACKAGE, type AddOnId, type Gender, type PackageId, type SlotId } from "@/lib/catalog";
+import { normalizeIndianMobile, parseServices } from "@/lib/validation";
+import {
+  getSlot,
+  RECOMMENDED_PACKAGE,
+  type AddOnId,
+  type Gender,
+  type PackageId,
+  type SlotId,
+  type SupportOption,
+  type TransportMode,
+} from "@/lib/catalog";
 import type { Booking } from "@/lib/booking";
 import { isSlotPast, istToday } from "@/lib/time";
 import { useNow } from "@/lib/use-now";
@@ -29,6 +38,39 @@ export interface WizardForm {
   deceasedAge: string;
   deceasedGender: Gender | "";
   email: string; // optional
+  support: { option: SupportOption | ""; headcount: string; days: string };
+  transport: {
+    enabled: boolean;
+    mode: TransportMode | "";
+    headcount: string;
+    pickupPoint: string;
+    dropPoint: string;
+    preferredTime: string;
+  };
+  specialRequests: string;
+}
+
+/** Builds the services part of the request from the form. Returns the server's error code when invalid. */
+export function servicesFromForm(form: WizardForm) {
+  const support = form.support.option
+    ? {
+        option: form.support.option,
+        headcount: Number(form.support.headcount),
+        days: form.support.option === "full_service" ? Number(form.support.days) : 1,
+      }
+    : null;
+  const transport =
+    form.transport.enabled && form.transport.mode
+      ? {
+          mode: form.transport.mode,
+          headcount: Number(form.transport.headcount),
+          pickupPoint: form.transport.pickupPoint.trim(),
+          dropPoint: form.transport.dropPoint.trim(),
+          preferredTime: form.transport.preferredTime.trim(),
+        }
+      : null;
+  const body = { support, transport, specialRequests: form.specialRequests.trim() };
+  return { body, check: parseServices(body) };
 }
 
 const EMPTY_FORM: WizardForm = {
@@ -44,6 +86,9 @@ const EMPTY_FORM: WizardForm = {
   deceasedAge: "",
   deceasedGender: "",
   email: "",
+  support: { option: "", headcount: "", days: "" },
+  transport: { enabled: false, mode: "", headcount: "", pickupPoint: "", dropPoint: "", preferredTime: "" },
+  specialRequests: "",
 };
 
 type StepView = "schedule" | "details" | "done";
@@ -79,6 +124,7 @@ export function BookingWizard() {
   );
   const arrivalSlot: SlotId | "" = slotOpen && form.arrivalSlot ? form.arrivalSlot : "";
   const scheduleForm: WizardForm = { ...form, arrivalDate, arrivalSlot };
+  const servicesCheck = servicesFromForm(form).check;
 
   function patch(next: Partial<WizardForm>) {
     setForm((f) => ({ ...f, ...next }));
@@ -88,6 +134,12 @@ export function BookingWizard() {
     if (otpRequired && !form.verificationToken) return;
     if (!arrivalSlot) {
       setError(tError("SLOT_PASSED"));
+      goStep("schedule");
+      return;
+    }
+    const services = servicesFromForm(form);
+    if (!services.check.ok) {
+      setError(tError(services.check.code));
       goStep("schedule");
       return;
     }
@@ -107,6 +159,7 @@ export function BookingWizard() {
         deceasedAge: Number(form.deceasedAge),
         deceasedGender: form.deceasedGender,
         email: form.email.trim() || undefined,
+        ...services.body,
       });
       setBooking(res.booking);
       // Remember it on this device so the family's history fills in automatically.
@@ -152,6 +205,7 @@ export function BookingWizard() {
           <ScheduleStep
             form={scheduleForm}
             now={now}
+            servicesError={servicesCheck.ok ? null : servicesCheck.code}
             onChange={patch}
             onContinue={() => {
               setError(null);

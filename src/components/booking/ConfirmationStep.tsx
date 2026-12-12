@@ -5,6 +5,7 @@ import { useLanguage } from "@/components/LanguageProvider";
 import { getSlot, type AddOnId } from "@/lib/catalog";
 import type { Booking } from "@/lib/booking";
 import { formatRupees, formatYmd } from "@/lib/time";
+import { ServiceLine } from "@/components/booking/ServiceLine";
 
 interface Props {
   booking: Booking;
@@ -52,6 +53,18 @@ export function ConfirmationStep({ booking, onNewBooking }: Props) {
         </div>
         <Row label={t("step3.total")} value={formatRupees(booking.estimatedTotal, lang)} strong />
       </dl>
+
+      {booking.services.length > 0 && (
+        <div className="card px-5 py-4">
+          <p className="text-xs font-medium text-muted">{t("svc.requestedTitle")}</p>
+          <ul className="mt-2 flex flex-col gap-3">
+            {booking.services.map((service) => (
+              <ServiceLine key={service.kind} service={service} showStatus />
+            ))}
+          </ul>
+          <p className="mt-3 text-xs leading-relaxed text-muted">{t("svc.confirmNote")}</p>
+        </div>
+      )}
 
       <div className="card flex gap-3 px-5 py-4">
         <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-brand" aria-hidden="true" />

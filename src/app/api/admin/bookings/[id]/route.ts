@@ -4,13 +4,13 @@ import { adminUpdateBooking } from "@/lib/server/booking-service";
 import { jsonError, readJson } from "@/lib/server/http";
 import { BOOKING_STATUSES, isReasonCode, type BookingStatus, type ReasonCode } from "@/lib/catalog";
 
-const MAX_ADVANCE_AMOUNT = 10_000_000;
 const MAX_NOTES_LENGTH = 1000;
 const MAX_NOTE_LENGTH = 500;
 
 /**
  * PATCH /api/admin/bookings/[id]
- * Body (at least one of): status, advancePaid (rupees), coordinatorNotes.
+ * Body (at least one of): status, coordinatorNotes.
+ * Payments, estimate changes and service decisions have their own endpoints.
  * Setting status to CANCELLED also needs reason (a fixed code) and, for OTHER, a note.
  * Removing a booking is a separate endpoint: POST /api/admin/bookings/[id]/remove.
  */
@@ -23,7 +23,6 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
   const input: {
     status?: BookingStatus;
-    advancePaid?: number;
     coordinatorNotes?: string;
     reason?: ReasonCode;
     note?: string;
@@ -41,14 +40,6 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     if (body.reason === "OTHER" && note.length === 0) return jsonError("REASON_REQUIRED", 400);
     input.reason = body.reason;
     input.note = note;
-  }
-
-  if (body.advancePaid !== undefined) {
-    const amount = Number(body.advancePaid);
-    if (!Number.isInteger(amount) || amount < 0 || amount > MAX_ADVANCE_AMOUNT) {
-      return jsonError("INVALID_BODY", 400);
-    }
-    input.advancePaid = amount;
   }
 
   if (body.coordinatorNotes !== undefined) {

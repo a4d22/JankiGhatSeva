@@ -13,7 +13,7 @@ import {
   type QueryCommandOutput,
   type ScanCommandOutput,
 } from "@aws-sdk/lib-dynamodb";
-import type { Booking, BookingPatch } from "../booking";
+import { normalizeBooking, type Booking, type BookingPatch, type StoredBooking } from "../booking";
 import { BookingIdConflictError, type BookingStore } from "./types";
 
 const INDEX_NAME = "ArrivalDateIndex";
@@ -63,7 +63,7 @@ export function createDynamoStore(): BookingStore {
 
     async get(bookingId) {
       const res = await doc.send(new GetCommand({ TableName: table, Key: { bookingId } }));
-      return (res.Item as Booking | undefined) ?? null;
+      return res.Item ? normalizeBooking(res.Item as StoredBooking) : null;
     },
 
     async listByDate(arrivalDate) {
@@ -80,7 +80,7 @@ export function createDynamoStore(): BookingStore {
             ExclusiveStartKey: startKey,
           }),
         );
-        items.push(...((res.Items ?? []) as Booking[]));
+        items.push(...((res.Items ?? []) as StoredBooking[]).map(normalizeBooking));
         startKey = res.LastEvaluatedKey;
       } while (startKey);
       return items;
@@ -93,7 +93,7 @@ export function createDynamoStore(): BookingStore {
         const res: ScanCommandOutput = await doc.send(
           new ScanCommand({ TableName: table, ExclusiveStartKey: startKey }),
         );
-        items.push(...((res.Items ?? []) as Booking[]));
+        items.push(...((res.Items ?? []) as StoredBooking[]).map(normalizeBooking));
         startKey = res.LastEvaluatedKey;
       } while (startKey);
       return items;
@@ -111,7 +111,7 @@ export function createDynamoStore(): BookingStore {
       });
       if (sets.length === 0) {
         const current = await doc.send(new GetCommand({ TableName: table, Key: { bookingId } }));
-        return (current.Item as Booking | undefined) ?? null;
+        return current.Item ? normalizeBooking(current.Item as StoredBooking) : null;
       }
 
       try {
@@ -126,7 +126,7 @@ export function createDynamoStore(): BookingStore {
             ReturnValues: "ALL_NEW",
           }),
         );
-        return (res.Attributes as Booking | undefined) ?? null;
+        return res.Attributes ? normalizeBooking(res.Attributes as StoredBooking) : null;
       } catch (err) {
         if (err instanceof Error && err.name === "ConditionalCheckFailedException") return null;
         throw err;

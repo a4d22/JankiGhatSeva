@@ -3,9 +3,10 @@
 import { useState } from "react";
 import { Copy, Phone, ShieldCheck, ShieldAlert, Trash2 } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
-import { BOOKING_STATUSES, getSlot, PACKAGE_PRICE, type BookingStatus } from "@/lib/catalog";
+import { ServiceLine } from "@/components/booking/ServiceLine";
+import { BOOKING_STATUSES, getSlot, PACKAGE_PRICE, type BookingStatus, type ServiceKind } from "@/lib/catalog";
 import { ApiError, patchJson, postJson } from "@/lib/client-api";
-import type { Booking } from "@/lib/booking";
+import { amountPaid, balanceOf, type Booking } from "@/lib/booking";
 import { formatRupees, formatYmd } from "@/lib/time";
 
 interface Props {
@@ -37,32 +38,48 @@ const STATUS_ACTIVE: Record<BookingStatus, string> = {
   CANCELLED: "bg-red-600 text-white border-red-600",
 };
 
+const SERVICE_PATH: Record<ServiceKind, string> = { SUPPORT: "support", TRANSPORT: "transport" };
+
 export function BookingCard({ booking, onUpdated, onError, onRequestCancel, onRequestRemove }: Props) {
   const { t, tError, lang } = useLanguage();
-  const [advance, setAdvance] = useState(String(booking.advancePaid));
   const [notes, setNotes] = useState(booking.coordinatorNotes);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [copied, setCopied] = useState(false);
   const [decisionNote, setDecisionNote] = useState("");
   const [confirmApprove, setConfirmApprove] = useState(false);
+  const [paymentAmount, setPaymentAmount] = useState("");
+  const [paymentNote, setPaymentNote] = useState("");
+  const [estimateAmount, setEstimateAmount] = useState(String(booking.currentEstimate));
+  const [estimateNote, setEstimateNote] = useState("");
 
   const slot = getSlot(booking.arrivalSlot);
-  const hasRoomInquiry = booking.addOns.includes("janki_niwas_room");
-  const dirty = advance !== String(booking.advancePaid) || notes !== booking.coordinatorNotes;
+  const paid = amountPaid(booking.payments);
+  const balance = balanceOf(booking);
+  const dirty = notes !== booking.coordinatorNotes;
+  const paymentValue = Number(paymentAmount);
+  const paymentValid =
+    paymentAmount.trim() !== "" &&
+    Number.isInteger(paymentValue) &&
+    paymentValue !== 0 &&
+    (paymentValue > 0 || paymentNote.trim().length > 0);
+  const estimateValue = Number(estimateAmount);
+  const estimateValid =
+    estimateAmount.trim() !== "" &&
+    Number.isInteger(estimateValue) &&
+    estimateValue >= 0 &&
+    estimateNote.trim().length > 0;
 
-  async function save(body: Record<string, unknown>) {
+  /** Runs one coordinator action and shows the updated booking. */
+  async function run(action: () => Promise<{ booking: Booking }>, after?: () => void) {
     setBusy(true);
     setSaved(false);
     onError(null);
     try {
-      const res = await patchJson<{ booking: Booking }>(
-        `/api/admin/bookings/${encodeURIComponent(booking.bookingId)}`,
-        body,
-      );
+      const res = await action();
       onUpdated(res.booking);
-      setAdvance(String(res.booking.advancePaid));
       setNotes(res.booking.coordinatorNotes);
+      after?.();
       setSaved(true);
     } catch (err) {
       onError(tError(err instanceof ApiError ? err.code : "generic"));
@@ -71,15 +88,39 @@ export function BookingCard({ booking, onUpdated, onError, onRequestCancel, onRe
     }
   }
 
+  const path = `/api/admin/bookings/${encodeURIComponent(booking.bookingId)}`;
+
+  function savePatch(body: Record<string, unknown>) {
+    return run(() => patchJson<{ booking: Booking }>(path, body));
+  }
+
+  function recordPayment() {
+    return run(
+      () => postJson<{ booking: Booking }>(`${path}/payments`, { amount: paymentValue, note: paymentNote.trim() }),
+      () => {
+        setPaymentAmount("");
+        setPaymentNote("");
+      },
+    );
+  }
+
+  function reviseEstimate() {
+    return run(
+      () => postJson<{ booking: Booking }>(`${path}/estimate`, { amount: estimateValue, note: estimateNote.trim() }),
+      () => setEstimateNote(""),
+    );
+  }
+
+  function decideService(kind: ServiceKind, status: "CONFIRMED" | "DECLINED") {
+    return run(() => postJson<{ booking: Booking }>(`${path}/services/${SERVICE_PATH[kind]}`, { status }));
+  }
+
   /** Approve cancels the booking; decline keeps it open. Either way the family's request is cleared. */
   async function decide(decision: "approve" | "decline") {
     setBusy(true);
     onError(null);
     try {
-      const res = await postJson<{ booking: Booking }>(
-        `/api/admin/bookings/${encodeURIComponent(booking.bookingId)}/cancel-request`,
-        { decision, note: decisionNote.trim() },
-      );
+      const res = await postJson<{ booking: Booking }>(`${path}/cancel-request`, { decision, note: decisionNote.trim() });
       onUpdated(res.booking);
       setDecisionNote("");
       setConfirmApprove(false);
@@ -102,6 +143,7 @@ export function BookingCard({ booking, onUpdated, onError, onRequestCancel, onRe
   }
 
   const label = "text-[11px] font-medium uppercase tracking-wide text-muted";
+  const numberInput = "field min-h-11";
 
   return (
     <article className={`card overflow-hidden border-l-4 ${STATUS_ACCENT[booking.status]}`}>
@@ -171,16 +213,147 @@ export function BookingCard({ booking, onUpdated, onError, onRequestCancel, onRe
               <dd className="mt-0.5 break-all text-ink">{booking.email}</dd>
             </div>
           )}
-          {hasRoomInquiry && (
-            <div className="col-span-2 rounded-lg bg-brand-soft/70 px-3 py-2 text-xs font-medium text-brand-dark">
-              {t("admin.roomRequested")}
+        </dl>
+
+        {/* Seating / stay and transport requests (no prices shown; the coordinator discusses them) */}
+        <div className="flex flex-col gap-3">
+          <p className={label}>{t("svc.requestedTitle")}</p>
+          {booking.services.length === 0 ? (
+            <p className="text-sm text-muted">{t("admin.none")}</p>
+          ) : (
+            <ul className="flex flex-col gap-3">
+              {booking.services.map((service) => (
+                <li key={service.kind} className="flex flex-col gap-2 rounded-xl border border-line-soft p-3.5">
+                  <ServiceLine service={service} showStatus />
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={busy || service.status === "CONFIRMED"}
+                      onClick={() => decideService(service.kind, "CONFIRMED")}
+                      className="btn btn-secondary min-h-9 flex-1 text-xs"
+                    >
+                      {t("admin.services.confirm")}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy || service.status === "DECLINED"}
+                      onClick={() => decideService(service.kind, "DECLINED")}
+                      className="btn btn-secondary min-h-9 flex-1 text-xs"
+                    >
+                      {t("admin.services.decline")}
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          {booking.specialRequests && (
+            <div className="rounded-lg bg-stone-50 px-3 py-2">
+              <p className={label}>{t("svc.otherTitle")}</p>
+              <p className="mt-0.5 whitespace-pre-line text-sm text-ink">{booking.specialRequests}</p>
             </div>
           )}
-          <div className="col-span-2 flex items-center justify-between rounded-xl border border-line-soft px-4 py-3">
-            <dt className="text-xs font-medium text-muted">{t("admin.total")}</dt>
-            <dd className="text-lg font-semibold text-ink">{formatRupees(booking.estimatedTotal, lang)}</dd>
+        </div>
+
+        {/* Money: estimate, payments, balance */}
+        <div className="flex flex-col gap-4 rounded-xl border border-line-soft p-4">
+          <dl className="grid grid-cols-2 gap-3 text-sm">
+            <div>
+              <dt className={label}>{t("admin.money.original")}</dt>
+              <dd className="mt-0.5 text-ink">{formatRupees(booking.estimatedTotal, lang)}</dd>
+            </div>
+            <div>
+              <dt className={label}>{t("admin.money.current")}</dt>
+              <dd className="mt-0.5 font-semibold text-ink">{formatRupees(booking.currentEstimate, lang)}</dd>
+            </div>
+            <div>
+              <dt className={label}>{t("admin.money.paid")}</dt>
+              <dd className="mt-0.5 text-ink">{formatRupees(paid, lang)}</dd>
+            </div>
+            <div>
+              <dt className={label}>
+                {balance > 0 ? t("admin.money.balance") : balance < 0 ? t("admin.money.refund") : t("admin.money.paidInFull")}
+              </dt>
+              <dd className="mt-0.5 font-semibold text-ink">{formatRupees(Math.abs(balance), lang)}</dd>
+            </div>
+          </dl>
+
+          {booking.payments.length > 0 && (
+            <ul className="flex flex-col gap-1.5 border-t border-line-soft pt-3 text-xs text-muted">
+              {booking.payments.map((p, i) => (
+                <li key={`${p.at}-${i}`} className="flex flex-wrap justify-between gap-2">
+                  <span>
+                    {new Date(p.at).toLocaleString(lang === "hi" ? "hi-IN" : "en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" })}
+                    {p.note ? ` · ${p.note}` : ""}
+                  </span>
+                  <span className={p.amount < 0 ? "font-semibold text-red-700" : "font-semibold text-ink"}>
+                    {formatRupees(p.amount, lang)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {/* Record a payment (negative = correction, note required) */}
+          <div className="flex flex-col gap-2 border-t border-line-soft pt-3">
+            <p className={label}>{t("admin.payment.title")}</p>
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="number"
+                inputMode="numeric"
+                step={1}
+                value={paymentAmount}
+                placeholder={t("admin.payment.amount")}
+                aria-label={t("admin.payment.amount")}
+                onChange={(e) => setPaymentAmount(e.target.value)}
+                className={numberInput}
+              />
+              <input
+                type="text"
+                value={paymentNote}
+                placeholder={t("admin.payment.note")}
+                aria-label={t("admin.payment.note")}
+                maxLength={500}
+                onChange={(e) => setPaymentNote(e.target.value)}
+                className={numberInput}
+              />
+            </div>
+            <p className="text-[11px] text-muted">{t("admin.payment.hint")}</p>
+            <button type="button" disabled={busy || !paymentValid} onClick={recordPayment} className="btn btn-secondary min-h-10 text-xs">
+              {t("admin.payment.record")}
+            </button>
           </div>
-        </dl>
+
+          {/* Revise the estimate after discussion (note required, shown to the family) */}
+          <div className="flex flex-col gap-2 border-t border-line-soft pt-3">
+            <p className={label}>{t("admin.estimate.title")}</p>
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="number"
+                inputMode="numeric"
+                min={0}
+                step={1}
+                value={estimateAmount}
+                aria-label={t("admin.estimate.amount")}
+                onChange={(e) => setEstimateAmount(e.target.value)}
+                className={numberInput}
+              />
+              <input
+                type="text"
+                value={estimateNote}
+                placeholder={t("admin.estimate.note")}
+                aria-label={t("admin.estimate.note")}
+                maxLength={500}
+                onChange={(e) => setEstimateNote(e.target.value)}
+                className={numberInput}
+              />
+            </div>
+            <p className="text-[11px] text-muted">{t("admin.estimate.hint")}</p>
+            <button type="button" disabled={busy || !estimateValid} onClick={reviseEstimate} className="btn btn-secondary min-h-10 text-xs">
+              {t("admin.estimate.revise")}
+            </button>
+          </div>
+        </div>
 
         {/* The family has asked to cancel: the coordinator decides here */}
         {booking.cancelRequest && (
@@ -230,7 +403,7 @@ export function BookingCard({ booking, onUpdated, onError, onRequestCancel, onRe
                   type="button"
                   disabled={busy || active}
                   aria-pressed={active}
-                  onClick={() => (s === "CANCELLED" ? onRequestCancel(booking) : save({ status: s }))}
+                  onClick={() => (s === "CANCELLED" ? onRequestCancel(booking) : savePatch({ status: s }))}
                   className={`rounded-full border px-3 py-1.5 text-center text-xs font-medium transition-colors disabled:cursor-default ${
                     active ? STATUS_ACTIVE[s] : "border-line bg-white text-ink hover:bg-stone-50"
                   }`}
@@ -242,37 +415,20 @@ export function BookingCard({ booking, onUpdated, onError, onRequestCancel, onRe
           </div>
         </div>
 
-        {/* Advance + notes */}
-        <div className="grid gap-3">
-          <label className="flex flex-col gap-1.5">
-            <span className={label}>{t("admin.advancePaid")}</span>
-            <input
-              type="number"
-              inputMode="numeric"
-              min={0}
-              step={1}
-              value={advance}
-              onChange={(e) => {
-                setAdvance(e.target.value);
-                setSaved(false);
-              }}
-              className="field min-h-11"
-            />
-          </label>
-          <label className="flex flex-col gap-1.5">
-            <span className={label}>{t("admin.notes")}</span>
-            <textarea
-              rows={2}
-              maxLength={1000}
-              value={notes}
-              onChange={(e) => {
-                setNotes(e.target.value);
-                setSaved(false);
-              }}
-              className="field min-h-11 resize-y py-2.5"
-            />
-          </label>
-        </div>
+        {/* Internal notes (never shown to the family) */}
+        <label className="flex flex-col gap-1.5">
+          <span className={label}>{t("admin.notes")}</span>
+          <textarea
+            rows={2}
+            maxLength={1000}
+            value={notes}
+            onChange={(e) => {
+              setNotes(e.target.value);
+              setSaved(false);
+            }}
+            className="field min-h-11 resize-y py-2.5"
+          />
+        </label>
 
         {/* Footer: link, remove, save */}
         <footer className="flex flex-col gap-3 border-t border-line-soft pt-4">
@@ -299,7 +455,7 @@ export function BookingCard({ booking, onUpdated, onError, onRequestCancel, onRe
               <button
                 type="button"
                 disabled={busy || !dirty}
-                onClick={() => save({ advancePaid: Number(advance) || 0, coordinatorNotes: notes })}
+                onClick={() => savePatch({ coordinatorNotes: notes })}
                 className="btn btn-primary min-h-10 px-4 text-xs"
               >
                 {t("admin.save")}

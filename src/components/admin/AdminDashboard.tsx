@@ -9,7 +9,7 @@ import { BookingCard } from "@/components/admin/BookingCard";
 import { EnquiriesPanel } from "@/components/admin/EnquiriesPanel";
 import { ReasonDialog } from "@/components/admin/ReasonDialog";
 import { ApiError, getJson, patchJson, postJson } from "@/lib/client-api";
-import type { Booking } from "@/lib/booking";
+import { amountPaid, type Booking } from "@/lib/booking";
 import type { ReasonCode } from "@/lib/catalog";
 import { addDays, formatRupees, istToday, isValidYmd } from "@/lib/time";
 import { useNow } from "@/lib/use-now";
@@ -56,7 +56,7 @@ export function AdminDashboard() {
       total: bookings.length,
       pending: bookings.filter((b) => b.status === "NEW_PENDING_CALL").length,
       confirmed: bookings.filter((b) => b.status === "CONFIRMED_ADVANCE_PAID").length,
-      advance: bookings.reduce((sum, b) => sum + (b.advancePaid || 0), 0),
+      advance: bookings.reduce((sum, b) => sum + amountPaid(b.payments), 0),
     }),
     [bookings],
   );

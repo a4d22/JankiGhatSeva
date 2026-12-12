@@ -6,8 +6,41 @@ import type { DictKey } from "./i18n";
 export const PACKAGE_IDS = ["essential", "complete"] as const;
 export type PackageId = (typeof PACKAGE_IDS)[number];
 
-export const ADDON_IDS = ["premium_wood", "asthi_visarjan", "janki_niwas_room"] as const;
+export const ADDON_IDS = ["premium_wood", "asthi_visarjan"] as const;
 export type AddOnId = (typeof ADDON_IDS)[number];
+
+/** Old add-on, replaced by the support services below. Only used to read older bookings. */
+export const LEGACY_ROOM_ADDON = "janki_niwas_room";
+
+/** Seating / stay levels for the family. Not priced online: the coordinator sets any charge after discussion. */
+export const SUPPORT_OPTIONS = ["seating", "seating_refreshment", "waiting_place", "full_service"] as const;
+export type SupportOption = (typeof SUPPORT_OPTIONS)[number];
+
+/** Transport is for people only. The body is never carried. */
+export const TRANSPORT_MODES = ["PICKUP", "DROP", "BOTH"] as const;
+export type TransportMode = (typeof TRANSPORT_MODES)[number];
+
+export const SERVICE_KINDS = ["SUPPORT", "TRANSPORT"] as const;
+export type ServiceKind = (typeof SERVICE_KINDS)[number];
+
+export const SERVICE_STATUSES = ["REQUESTED", "CONFIRMED", "DECLINED"] as const;
+export type ServiceStatus = (typeof SERVICE_STATUSES)[number];
+
+export function isSupportOption(value: unknown): value is SupportOption {
+  return typeof value === "string" && (SUPPORT_OPTIONS as readonly string[]).includes(value);
+}
+
+export function isTransportMode(value: unknown): value is TransportMode {
+  return typeof value === "string" && (TRANSPORT_MODES as readonly string[]).includes(value);
+}
+
+export function isServiceKind(value: unknown): value is ServiceKind {
+  return typeof value === "string" && (SERVICE_KINDS as readonly string[]).includes(value);
+}
+
+export function isServiceStatus(value: unknown): value is ServiceStatus {
+  return typeof value === "string" && (SERVICE_STATUSES as readonly string[]).includes(value);
+}
 
 export const GENDERS = ["Male", "Female", "Other"] as const;
 export type Gender = (typeof GENDERS)[number];
@@ -40,7 +73,6 @@ export const PACKAGE_PRICE: Record<PackageId, number> = {
 export const ADDON_PRICE: Record<AddOnId, number> = {
   premium_wood: 1500,
   asthi_visarjan: 1100,
-  janki_niwas_room: 0, // discussed on call; nothing added online
 };
 
 /** Itemised inclusions shown on each package card (keys live in src/lib/i18n.ts). */

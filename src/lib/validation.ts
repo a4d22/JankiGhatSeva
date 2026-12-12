@@ -5,15 +5,23 @@ import {
   isGender,
   isPackageId,
   isSlotId,
+  isSupportOption,
+  isTransportMode,
   getSlot,
   type AddOnId,
   type Gender,
   type PackageId,
   type SlotId,
 } from "./catalog";
+import type { ServiceRequest } from "./booking";
 import { isBookableDate, isSlotPast, isValidYmd } from "./time";
 
 export const MAX_NAME_LENGTH = 80;
+export const MAX_HEADCOUNT = 200;
+export const MAX_DAYS = 30;
+export const MAX_PLACE_LENGTH = 200;
+export const MAX_TIME_LENGTH = 80;
+export const MAX_SPECIAL_REQUESTS = 1000;
 
 /** Keeps digits only and strips a +91 / 91 / 0 prefix, leaving the 10-digit subscriber number. */
 export function normalizeIndianMobile(input: string): string {
@@ -31,7 +39,14 @@ export function isValidOtp(otp: string): boolean {
   return /^\d{4,8}$/.test(otp);
 }
 
-export interface BookingDraft {
+export type ServiceInput = Omit<ServiceRequest, "status">;
+
+export interface ServicesDraft {
+  services: ServiceInput[];
+  specialRequests: string;
+}
+
+export interface BookingDraft extends ServicesDraft {
   bookerName: string;
   arrivalDate: string;
   arrivalSlot: SlotId;
@@ -43,6 +58,87 @@ export interface BookingDraft {
 }
 
 export type ValidationResult<T> = { ok: true; value: T } | { ok: false; code: string };
+
+function parseHeadcount(value: unknown): number | null {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 1 && n <= MAX_HEADCOUNT ? n : null;
+}
+
+/** Trimmed text, "" when absent, or null when it is not text or is too long. */
+function cleanText(value: unknown, max: number): string | null {
+  if (value === undefined || value === null) return "";
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed.length > max ? null : trimmed;
+}
+
+/**
+ * Checks the optional seating/stay and transport choices, and the special requests.
+ * Nothing here is priced. Used by the booking form (to enable Continue) and by POST /api/bookings.
+ */
+export function parseServices(body: Record<string, unknown>): ValidationResult<ServicesDraft> {
+  const services: ServiceInput[] = [];
+
+  const support = body.support;
+  if (support !== undefined && support !== null) {
+    if (typeof support !== "object") return { ok: false, code: "SUPPORT_INVALID" };
+    const s = support as Record<string, unknown>;
+    if (!isSupportOption(s.option)) return { ok: false, code: "SUPPORT_INVALID" };
+    const headcount = parseHeadcount(s.headcount);
+    if (headcount === null) return { ok: false, code: "HEADCOUNT_INVALID" };
+
+    let days: number | null = null;
+    if (s.option === "full_service") {
+      const d = Number(s.days);
+      if (!Number.isInteger(d) || d < 1 || d > MAX_DAYS) return { ok: false, code: "DAYS_INVALID" };
+      days = d;
+    }
+    services.push({
+      kind: "SUPPORT",
+      option: s.option,
+      transportMode: null,
+      headcount,
+      days,
+      pickupPoint: "",
+      dropPoint: "",
+      preferredTime: "",
+    });
+  }
+
+  const transport = body.transport;
+  if (transport !== undefined && transport !== null) {
+    if (typeof transport !== "object") return { ok: false, code: "TRANSPORT_INVALID" };
+    const tr = transport as Record<string, unknown>;
+    if (!isTransportMode(tr.mode)) return { ok: false, code: "TRANSPORT_INVALID" };
+    const headcount = parseHeadcount(tr.headcount);
+    if (headcount === null) return { ok: false, code: "HEADCOUNT_INVALID" };
+
+    const pickupPoint = cleanText(tr.pickupPoint, MAX_PLACE_LENGTH);
+    const dropPoint = cleanText(tr.dropPoint, MAX_PLACE_LENGTH);
+    const preferredTime = cleanText(tr.preferredTime, MAX_TIME_LENGTH);
+    if (pickupPoint === null || dropPoint === null || preferredTime === null) {
+      return { ok: false, code: "SERVICE_TEXT_TOO_LONG" };
+    }
+    if (tr.mode !== "DROP" && !pickupPoint) return { ok: false, code: "PICKUP_REQUIRED" };
+    if (tr.mode !== "PICKUP" && !dropPoint) return { ok: false, code: "DROP_REQUIRED" };
+
+    services.push({
+      kind: "TRANSPORT",
+      option: null,
+      transportMode: tr.mode,
+      headcount,
+      days: null,
+      pickupPoint: tr.mode !== "DROP" ? pickupPoint : "",
+      dropPoint: tr.mode !== "PICKUP" ? dropPoint : "",
+      preferredTime,
+    });
+  }
+
+  const specialRequests = cleanText(body.specialRequests, MAX_SPECIAL_REQUESTS);
+  if (specialRequests === null) return { ok: false, code: "SERVICE_TEXT_TOO_LONG" };
+
+  return { ok: true, value: { services, specialRequests } };
+}
 
 /** Validates everything except the phone number (which comes from the verified token). */
 export function validateBookingDraft(input: unknown, now: Date = new Date()): ValidationResult<BookingDraft> {
@@ -79,6 +175,9 @@ export function validateBookingDraft(input: unknown, now: Date = new Date()): Va
   if (!rawAddOns.every(isAddOnId)) return { ok: false, code: "ADDON_INVALID" };
   const addOns = Array.from(new Set(rawAddOns as AddOnId[]));
 
+  const services = parseServices(body);
+  if (!services.ok) return services;
+
   return {
     ok: true,
     value: {
@@ -90,6 +189,7 @@ export function validateBookingDraft(input: unknown, now: Date = new Date()): Va
       deceasedName,
       deceasedAge,
       deceasedGender: body.deceasedGender,
+      ...services.value,
     },
   };
 }

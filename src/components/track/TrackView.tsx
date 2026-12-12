@@ -5,6 +5,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Check, Search, Send } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
 import { SiteHeader } from "@/components/Header";
+import { ServiceLine } from "@/components/booking/ServiceLine";
 import { ApiError, postJson } from "@/lib/client-api";
 import { FAMILY_CANCEL_REASONS, PACKAGE_PRICE, getSlot, type AddOnId, type EnquiryCategory, type EnquiryStatus, type FamilyCancelReason, type SlotId } from "@/lib/catalog";
 import { rememberBooking, useSavedBookings, useSavedEnquiries, type SavedBooking, type SavedEnquiry } from "@/lib/saved-bookings";
@@ -396,13 +397,43 @@ function ResultCard({ result, phone }: { result: TrackResult; phone: string }) {
         )}
         <div>
           <dt className="text-[11px] font-medium uppercase tracking-wide text-muted">{t("track.total")}</dt>
-          <dd className="mt-0.5 text-base font-semibold text-ink">{formatRupees(result.estimatedTotal, lang)}</dd>
+          <dd className="mt-0.5 text-base font-semibold text-ink">{formatRupees(result.currentEstimate, lang)}</dd>
+          {result.currentEstimate !== result.estimatedTotal && (
+            <dd className="mt-0.5 text-xs text-muted">
+              {t("track.originalEstimate")}: {formatRupees(result.estimatedTotal, lang)}
+            </dd>
+          )}
         </div>
         <div>
           <dt className="text-[11px] font-medium uppercase tracking-wide text-muted">{t("track.advance")}</dt>
-          <dd className="mt-0.5 text-base font-semibold text-ink">{formatRupees(result.advancePaid, lang)}</dd>
+          <dd className="mt-0.5 text-base font-semibold text-ink">{formatRupees(result.amountPaid, lang)}</dd>
+        </div>
+        <div className="col-span-2 rounded-xl bg-brand-soft/60 px-4 py-3">
+          <dt className="text-[11px] font-medium uppercase tracking-wide text-brand-dark">
+            {result.balance > 0 ? t("track.balance") : result.balance < 0 ? t("track.refundDue") : t("track.paidInFull")}
+          </dt>
+          <dd className="mt-0.5 text-lg font-semibold text-ink">{formatRupees(Math.abs(result.balance), lang)}</dd>
         </div>
       </dl>
+
+      {result.services.length > 0 && (
+        <div className="rounded-xl border border-line-soft px-4 py-3">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-muted">{t("svc.requestedTitle")}</p>
+          <ul className="mt-2 flex flex-col gap-3">
+            {result.services.map((service) => (
+              <ServiceLine key={service.kind} service={service} showStatus />
+            ))}
+          </ul>
+          <p className="mt-3 text-xs leading-relaxed text-muted">{t("svc.confirmNote")}</p>
+        </div>
+      )}
+
+      {result.specialRequests && (
+        <div className="rounded-xl bg-stone-50 px-4 py-3">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-muted">{t("svc.otherTitle")}</p>
+          <p className="mt-0.5 whitespace-pre-line text-sm text-ink">{result.specialRequests}</p>
+        </div>
+      )}
 
       {result.reason && (
         <div className="rounded-xl bg-stone-50 px-4 py-3">
@@ -428,9 +459,9 @@ function ResultCard({ result, phone }: { result: TrackResult; phone: string }) {
               <div className="min-w-0">
                 <p className="text-sm text-ink">
                   {t(`timeline.${entry.kind}`)}
-                  {entry.kind === "ADVANCE" && entry.amount !== undefined && (
-                    <span className="font-semibold"> · {formatRupees(entry.amount, lang)}</span>
-                  )}
+                  {(entry.kind === "PAYMENT" || entry.kind === "PAYMENT_ADJUSTED" || entry.kind === "ESTIMATE_REVISED") &&
+                    entry.amount !== undefined && <span className="font-semibold"> · {formatRupees(entry.amount, lang)}</span>}
+                  {entry.service && <span className="text-muted"> · {t(`svc.kind.${entry.service.kind}`)}</span>}
                   {entry.reason && <span className="text-muted"> · {t(`reason.${entry.reason}`)}</span>}
                 </p>
                 {entry.note && <p className="text-xs text-muted">{entry.note}</p>}
