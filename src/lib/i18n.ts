@@ -45,7 +45,7 @@ export const en = {
   "trust.phone": "Mobile verified by OTP",
   "trust.phoneOff": "Coordinator confirms your number",
   "trust.noPayment": "No online payment now",
-  "trust.callback": "Coordinator calls within 10 min",
+  "trust.callback": "Coordinator calls within 30 min",
   "trust.pricing": "Itemised, transparent pricing",
 
   "item.woodPyre": "Dedicated wood pyre setup",
@@ -277,7 +277,7 @@ export const en = {
 
   "step3.title": "Your booking is registered",
   "step3.reassure":
-    "Your booking is registered. Our coordinator from Janki Niwas, Sultanganj will call you within 10 minutes to confirm arrangements and share advance payment details.",
+    "Your booking is registered. Our coordinator from Janki Niwas, Sultanganj will call you within 30 minutes to confirm arrangements and share advance payment details.",
   "step3.bookingId": "Booking ID",
   "step3.date": "Arrival date",
   "step3.slot": "Arrival window",
@@ -536,7 +536,7 @@ export const hi: Record<DictKey, string> = {
   "trust.phone": "OTP से मोबाइल सत्यापित",
   "trust.phoneOff": "समन्वयक नंबर की पुष्टि करेंगे",
   "trust.noPayment": "अभी कोई ऑनलाइन भुगतान नहीं",
-  "trust.callback": "10 मिनट में समन्वयक कॉल करेंगे",
+  "trust.callback": "30 मिनट में समन्वयक कॉल करेंगे",
   "trust.pricing": "विस्तृत और पारदर्शी शुल्क",
 
   "item.woodPyre": "समर्पित लकड़ी चिता व्यवस्था",
@@ -768,7 +768,7 @@ export const hi: Record<DictKey, string> = {
 
   "step3.title": "आपकी बुकिंग दर्ज हो गई है",
   "step3.reassure":
-    "आपकी बुकिंग दर्ज हो गई है। जानकी निवास, सुल्तानगंज के हमारे समन्वयक 10 मिनट के भीतर आपको कॉल करके व्यवस्था की पुष्टि करेंगे और अग्रिम भुगतान का विवरण साझा करेंगे।",
+    "आपकी बुकिंग दर्ज हो गई है। जानकी निवास, सुल्तानगंज के हमारे समन्वयक 30 मिनट के भीतर आपको कॉल करके व्यवस्था की पुष्टि करेंगे और अग्रिम भुगतान का विवरण साझा करेंगे।",
   "step3.bookingId": "बुकिंग आईडी",
   "step3.date": "आगमन तिथि",
   "step3.slot": "आगमन समय सीमा",
