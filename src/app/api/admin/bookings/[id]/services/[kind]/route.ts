@@ -2,19 +2,15 @@ import { NextResponse } from "next/server";
 import { isAdminRequest } from "@/lib/server/admin-auth";
 import { decideService } from "@/lib/server/booking-service";
 import { jsonError, readJson } from "@/lib/server/http";
-import type { ServiceKind } from "@/lib/catalog";
+import { serviceKindFromPath } from "@/lib/catalog";
 
-const KIND_FROM_PATH: Record<string, ServiceKind> = {
-  support: "SUPPORT",
-  transport: "TRANSPORT",
-};
-
-/** POST /api/admin/bookings/[id]/services/[kind]  { status: "CONFIRMED" | "DECLINED" }  (kind: support | transport) */
+/** POST /api/admin/bookings/[id]/services/[kind]  { status: "CONFIRMED" | "DECLINED" }
+ *  kind: seating | refreshment | temporary-stay | full-stay | transport */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string; kind: string }> }) {
   if (!(await isAdminRequest())) return jsonError("UNAUTHORIZED", 401);
 
   const { id, kind } = await params;
-  const serviceKind = KIND_FROM_PATH[kind];
+  const serviceKind = serviceKindFromPath(kind);
   if (!serviceKind) return jsonError("INVALID_BODY", 400);
 
   const body = await readJson(req);

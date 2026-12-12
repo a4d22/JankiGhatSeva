@@ -461,7 +461,7 @@ function ResultCard({ result, phone }: { result: TrackResult; phone: string }) {
                   {t(`timeline.${entry.kind}`)}
                   {(entry.kind === "PAYMENT" || entry.kind === "PAYMENT_ADJUSTED" || entry.kind === "ESTIMATE_REVISED") &&
                     entry.amount !== undefined && <span className="font-semibold"> · {formatRupees(entry.amount, lang)}</span>}
-                  {entry.service && <span className="text-muted"> · {t(`svc.kind.${entry.service.kind}`)}</span>}
+                  {entry.service && <span className="text-muted"> · {t(`svc.kind.${entry.service}`)}</span>}
                   {entry.reason && <span className="text-muted"> · {t(`reason.${entry.reason}`)}</span>}
                 </p>
                 {entry.note && <p className="text-xs text-muted">{entry.note}</p>}

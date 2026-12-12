@@ -5,7 +5,7 @@ import {
   isGender,
   isPackageId,
   isSlotId,
-  isSupportOption,
+  isStayKind,
   isTransportMode,
   getSlot,
   type AddOnId,
@@ -73,29 +73,32 @@ function cleanText(value: unknown, max: number): string | null {
 }
 
 /**
- * Checks the optional seating/stay and transport choices, and the special requests.
+ * Checks the optional seating/stay services, transport, and special requests.
  * Nothing here is priced. Used by the booking form (to enable Continue) and by POST /api/bookings.
  */
 export function parseServices(body: Record<string, unknown>): ValidationResult<ServicesDraft> {
   const services: ServiceInput[] = [];
 
-  const support = body.support;
-  if (support !== undefined && support !== null) {
-    if (typeof support !== "object") return { ok: false, code: "SUPPORT_INVALID" };
-    const s = support as Record<string, unknown>;
-    if (!isSupportOption(s.option)) return { ok: false, code: "SUPPORT_INVALID" };
+  const list = body.services ?? [];
+  if (!Array.isArray(list)) return { ok: false, code: "SERVICE_INVALID" };
+  const seen = new Set<string>();
+  for (const item of list) {
+    if (!item || typeof item !== "object") return { ok: false, code: "SERVICE_INVALID" };
+    const s = item as Record<string, unknown>;
+    if (!isStayKind(s.kind) || seen.has(s.kind)) return { ok: false, code: "SERVICE_INVALID" };
+    seen.add(s.kind);
+
     const headcount = parseHeadcount(s.headcount);
     if (headcount === null) return { ok: false, code: "HEADCOUNT_INVALID" };
 
     let days: number | null = null;
-    if (s.option === "full_service") {
+    if (s.kind === "FULL_STAY") {
       const d = Number(s.days);
       if (!Number.isInteger(d) || d < 1 || d > MAX_DAYS) return { ok: false, code: "DAYS_INVALID" };
       days = d;
     }
     services.push({
-      kind: "SUPPORT",
-      option: s.option,
+      kind: s.kind,
       transportMode: null,
       headcount,
       days,
@@ -124,7 +127,6 @@ export function parseServices(body: Record<string, unknown>): ValidationResult<S
 
     services.push({
       kind: "TRANSPORT",
-      option: null,
       transportMode: tr.mode,
       headcount,
       days: null,

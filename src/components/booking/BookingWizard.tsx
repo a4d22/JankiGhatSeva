@@ -14,9 +14,10 @@ import {
   RECOMMENDED_PACKAGE,
   type AddOnId,
   type Gender,
+  STAY_KINDS,
   type PackageId,
   type SlotId,
-  type SupportOption,
+  type StayKind,
   type TransportMode,
 } from "@/lib/catalog";
 import type { Booking } from "@/lib/booking";
@@ -24,6 +25,14 @@ import { isSlotPast, istToday } from "@/lib/time";
 import { useNow } from "@/lib/use-now";
 import { useHistoryView } from "@/lib/history-view";
 import { rememberBooking } from "@/lib/saved-bookings";
+
+export interface StayChoice {
+  enabled: boolean;
+  headcount: string;
+  days: string; // FULL_STAY only
+}
+
+const emptyStay = (): StayChoice => ({ enabled: false, headcount: "", days: "" });
 
 export interface WizardForm {
   arrivalDate: string;
@@ -38,7 +47,7 @@ export interface WizardForm {
   deceasedAge: string;
   deceasedGender: Gender | "";
   email: string; // optional
-  support: { option: SupportOption | ""; headcount: string; days: string };
+  stays: Record<StayKind, StayChoice>;
   transport: {
     enabled: boolean;
     mode: TransportMode | "";
@@ -52,13 +61,11 @@ export interface WizardForm {
 
 /** Builds the services part of the request from the form. Returns the server's error code when invalid. */
 export function servicesFromForm(form: WizardForm) {
-  const support = form.support.option
-    ? {
-        option: form.support.option,
-        headcount: Number(form.support.headcount),
-        days: form.support.option === "full_service" ? Number(form.support.days) : 1,
-      }
-    : null;
+  const services = STAY_KINDS.filter((kind) => form.stays[kind].enabled).map((kind) => ({
+    kind,
+    headcount: Number(form.stays[kind].headcount),
+    days: kind === "FULL_STAY" ? Number(form.stays[kind].days) : null,
+  }));
   const transport =
     form.transport.enabled && form.transport.mode
       ? {
@@ -69,7 +76,7 @@ export function servicesFromForm(form: WizardForm) {
           preferredTime: form.transport.preferredTime.trim(),
         }
       : null;
-  const body = { support, transport, specialRequests: form.specialRequests.trim() };
+  const body = { services, transport, specialRequests: form.specialRequests.trim() };
   return { body, check: parseServices(body) };
 }
 
@@ -86,7 +93,7 @@ const EMPTY_FORM: WizardForm = {
   deceasedAge: "",
   deceasedGender: "",
   email: "",
-  support: { option: "", headcount: "", days: "" },
+  stays: { SEATING: emptyStay(), REFRESHMENT: emptyStay(), TEMPORARY_STAY: emptyStay(), FULL_STAY: emptyStay() },
   transport: { enabled: false, mode: "", headcount: "", pickupPoint: "", dropPoint: "", preferredTime: "" },
   specialRequests: "",
 };

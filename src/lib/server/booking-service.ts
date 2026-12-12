@@ -48,7 +48,6 @@ async function safeLog(...args: Parameters<typeof logBookingEvent>): Promise<voi
 export function serviceLogData(service: ServiceRequest): Record<string, string | number | null> {
   return {
     kind: service.kind,
-    option: service.option,
     transportMode: service.transportMode,
     headcount: service.headcount,
     days: service.days,

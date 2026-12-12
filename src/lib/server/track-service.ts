@@ -4,13 +4,11 @@ import {
   isAddOnId,
   isPackageId,
   isServiceKind,
-  isSupportOption,
   isTransportMode,
   type AddOnId,
   type PackageId,
+  type ServiceKind,
   type ServiceStatus,
-  type SupportOption,
-  type TransportMode,
 } from "../catalog";
 import type { FamilyStatus, TimelineEntry, TrackResult } from "../track";
 import type { LogItem } from "../log/types";
@@ -27,17 +25,8 @@ function text(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
-function serviceRef(data: LogItem["data"]): TimelineEntry["service"] | undefined {
-  if (!isServiceKind(data.kind)) return undefined;
-  const option: SupportOption | TransportMode | null =
-    data.kind === "SUPPORT"
-      ? isSupportOption(data.option)
-        ? data.option
-        : null
-      : isTransportMode(data.transportMode)
-        ? data.transportMode
-        : null;
-  return { kind: data.kind, option };
+function serviceRef(data: LogItem["data"]): ServiceKind | undefined {
+  return isServiceKind(data.kind) ? data.kind : undefined;
 }
 
 /** Rebuilds one service request from its logged request details. */
@@ -45,7 +34,6 @@ function serviceFromData(data: LogItem["data"], status: ServiceStatus): ServiceR
   if (!isServiceKind(data.kind)) return null;
   return {
     kind: data.kind,
-    option: isSupportOption(data.option) ? data.option : null,
     transportMode: isTransportMode(data.transportMode) ? data.transportMode : null,
     headcount: Number(data.headcount ?? 0),
     days: data.days === null || data.days === undefined ? null : Number(data.days),
@@ -84,10 +72,10 @@ function timelineFromEvents(events: LogItem[]): TimelineEntry[] {
         entries.push({ at: e.at, kind: "SERVICE_REQUESTED", service: serviceRef(e.data) });
         break;
       case "SERVICE_CONFIRMED":
-        entries.push({ at: e.at, kind: "SERVICE_CONFIRMED", service: { kind: isServiceKind(e.data.kind) ? e.data.kind : "SUPPORT", option: null } });
+        entries.push({ at: e.at, kind: "SERVICE_CONFIRMED", service: serviceRef(e.data) });
         break;
       case "SERVICE_DECLINED":
-        entries.push({ at: e.at, kind: "SERVICE_DECLINED", service: { kind: isServiceKind(e.data.kind) ? e.data.kind : "SUPPORT", option: null } });
+        entries.push({ at: e.at, kind: "SERVICE_DECLINED", service: serviceRef(e.data) });
         break;
       case "CANCELLED":
         entries.push({ at: e.at, kind: "CANCELLED", ...reasonFromData(e.data) });

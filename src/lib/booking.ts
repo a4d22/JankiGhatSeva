@@ -9,7 +9,6 @@ import {
   type ServiceKind,
   type ServiceStatus,
   type SlotId,
-  type SupportOption,
   type TransportMode,
 } from "./catalog";
 
@@ -33,10 +32,9 @@ export interface Payment {
  */
 export interface ServiceRequest {
   kind: ServiceKind;
-  option: SupportOption | null; // SUPPORT only
   transportMode: TransportMode | null; // TRANSPORT only
   headcount: number; // people who need the service or ride
-  days: number | null; // SUPPORT full_service only
+  days: number | null; // FULL_STAY only
   pickupPoint: string; // TRANSPORT: PICKUP and BOTH
   dropPoint: string; // TRANSPORT: DROP and BOTH
   preferredTime: string; // TRANSPORT: free text, optional
@@ -114,10 +112,9 @@ export function normalizeBooking(raw: StoredBooking): Booking {
       : []);
 
   const services: ServiceRequest[] = [...(raw.services ?? [])];
-  if (raw.addOns.includes(LEGACY_ROOM_ADDON) && !services.some((s) => s.kind === "SUPPORT")) {
+  if (raw.addOns.includes(LEGACY_ROOM_ADDON) && !services.some((s) => s.kind === "FULL_STAY")) {
     services.push({
-      kind: "SUPPORT",
-      option: "full_service",
+      kind: "FULL_STAY",
       transportMode: null,
       headcount: 1,
       days: 1,

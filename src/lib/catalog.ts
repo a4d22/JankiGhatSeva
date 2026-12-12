@@ -12,22 +12,35 @@ export type AddOnId = (typeof ADDON_IDS)[number];
 /** Old add-on, replaced by the support services below. Only used to read older bookings. */
 export const LEGACY_ROOM_ADDON = "janki_niwas_room";
 
-/** Seating / stay levels for the family. Not priced online: the coordinator sets any charge after discussion. */
-export const SUPPORT_OPTIONS = ["seating", "seating_refreshment", "waiting_place", "full_service"] as const;
-export type SupportOption = (typeof SUPPORT_OPTIONS)[number];
+/** Seating and stay services. Each one is a separate request. A family may choose several. Not priced online. */
+export const STAY_KINDS = ["SEATING", "REFRESHMENT", "TEMPORARY_STAY", "FULL_STAY"] as const;
+export type StayKind = (typeof STAY_KINDS)[number];
 
 /** Transport is for people only. The body is never carried. */
 export const TRANSPORT_MODES = ["PICKUP", "DROP", "BOTH"] as const;
 export type TransportMode = (typeof TRANSPORT_MODES)[number];
 
-export const SERVICE_KINDS = ["SUPPORT", "TRANSPORT"] as const;
+export const SERVICE_KINDS = [...STAY_KINDS, "TRANSPORT"] as const;
 export type ServiceKind = (typeof SERVICE_KINDS)[number];
+
+/** URL segment for each service in the admin API (lowercase, so the path reads clearly). */
+export const SERVICE_PATHS: Record<ServiceKind, string> = {
+  SEATING: "seating",
+  REFRESHMENT: "refreshment",
+  TEMPORARY_STAY: "temporary-stay",
+  FULL_STAY: "full-stay",
+  TRANSPORT: "transport",
+};
+
+export function serviceKindFromPath(segment: string): ServiceKind | null {
+  return SERVICE_KINDS.find((kind) => SERVICE_PATHS[kind] === segment) ?? null;
+}
 
 export const SERVICE_STATUSES = ["REQUESTED", "CONFIRMED", "DECLINED"] as const;
 export type ServiceStatus = (typeof SERVICE_STATUSES)[number];
 
-export function isSupportOption(value: unknown): value is SupportOption {
-  return typeof value === "string" && (SUPPORT_OPTIONS as readonly string[]).includes(value);
+export function isStayKind(value: unknown): value is StayKind {
+  return typeof value === "string" && (STAY_KINDS as readonly string[]).includes(value);
 }
 
 export function isTransportMode(value: unknown): value is TransportMode {

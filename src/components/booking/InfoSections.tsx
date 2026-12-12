@@ -1,8 +1,9 @@
 "use client";
 
-import { ChevronDown, FileText, IdCard, MessageCircle, Phone, Search } from "lucide-react";
+import { ChevronDown, MessageCircle, Phone, Search } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
 import type { DictKey } from "@/lib/i18n";
+import { DocumentChecklist } from "@/components/booking/DocumentChecklist";
 
 const HOW_STEPS: DictKey[] = ["how.step1", "how.step2", "how.step3"];
 const FAQ_KEYS: { q: DictKey; a: DictKey }[] = [
@@ -54,22 +55,7 @@ export function InfoSections() {
         </ol>
       </section>
 
-      <section aria-labelledby="docs-heading" className="card p-5">
-        <h2 id="docs-heading" className="text-base font-semibold text-ink">
-          {t("docs.title")}
-        </h2>
-        <ul className="mt-4 flex flex-col gap-3">
-          <li className="flex items-center gap-3 text-sm text-ink">
-            <FileText className="h-5 w-5 shrink-0 text-brand" aria-hidden="true" />
-            {t("docs.death")}
-          </li>
-          <li className="flex items-center gap-3 text-sm text-ink">
-            <IdCard className="h-5 w-5 shrink-0 text-brand" aria-hidden="true" />
-            {t("docs.id")}
-          </li>
-        </ul>
-        <p className="mt-4 text-xs leading-relaxed text-muted">{t("docs.note")}</p>
-      </section>
+      <DocumentChecklist />
 
       <section aria-labelledby="faq-heading" className="flex flex-col gap-3">
         <h2 id="faq-heading" className="px-1 text-base font-semibold text-ink">

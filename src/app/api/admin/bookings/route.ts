@@ -27,12 +27,8 @@ export async function GET(req: Request) {
     );
   }
 
-  bookings.sort(
-    (a, b) =>
-      a.arrivalDate.localeCompare(b.arrivalDate) ||
-      a.arrivalSlot.localeCompare(b.arrivalSlot) ||
-      a.createdAt.localeCompare(b.createdAt),
-  );
+  // Most recently received first, so new bookings are at the top of the list.
+  bookings.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
   return NextResponse.json({ bookings, storage: store.kind, alerts: alertsEnabled() });
 }

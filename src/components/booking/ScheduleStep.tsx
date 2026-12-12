@@ -5,7 +5,7 @@ import { Check, Flame, Package, Ship, TreePine, type LucideIcon } from "lucide-r
 import { useLanguage } from "@/components/LanguageProvider";
 import type { WizardForm } from "@/components/booking/BookingWizard";
 import { InfoSections } from "@/components/booking/InfoSections";
-import { ServicesSection } from "@/components/booking/ServicesSection";
+import { OtherNeeds, StayChoices, TransportChoices } from "@/components/booking/ServicesSection";
 import {
   ADDON_IDS,
   ADDON_PRICE,
@@ -236,8 +236,16 @@ export function ScheduleStep({ form, now, servicesError, onChange, onContinue }:
         </div>
       </Section>
 
-      <Section n={5} id="services-heading" title={t("svc.title")}>
-        <ServicesSection form={form} error={servicesError} onChange={onChange} />
+      <Section n={5} id="stay-heading" title={t("svc.stay.title")}>
+        <StayChoices form={form} onChange={onChange} />
+      </Section>
+
+      <Section n={6} id="transport-heading" title={t("svc.transport.section")}>
+        <TransportChoices form={form} onChange={onChange} />
+      </Section>
+
+      <Section n={7} id="other-heading" title={t("svc.other")}>
+        <OtherNeeds form={form} error={servicesError} onChange={onChange} />
       </Section>
 
       <InfoSections />

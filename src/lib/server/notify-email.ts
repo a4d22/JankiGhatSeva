@@ -3,7 +3,7 @@
 // If the variable is unset, alerts are simply off. Sending never blocks or fails a booking.
 import { PublishCommand, SNSClient } from "@aws-sdk/client-sns";
 import type { Booking, ServiceRequest } from "../booking";
-import { getSlot, type SupportOption, type TransportMode } from "../catalog";
+import { getSlot, type StayKind, type TransportMode } from "../catalog";
 import { formatRupees, formatYmd } from "../time";
 
 export function alertsEnabled(): boolean {
@@ -29,11 +29,11 @@ function snsClient(): SNSClient {
   return client;
 }
 
-const SUPPORT_LABEL: Record<SupportOption, string> = {
-  seating: "Seating",
-  seating_refreshment: "Seating + refreshment",
-  waiting_place: "Waiting place",
-  full_service: "Full service (stay)",
+const STAY_LABEL: Record<StayKind, string> = {
+  SEATING: "Seating",
+  REFRESHMENT: "Refreshment",
+  TEMPORARY_STAY: "Temporary stay",
+  FULL_STAY: "Full-service stay",
 };
 
 const TRANSPORT_LABEL: Record<TransportMode, string> = {
@@ -43,9 +43,8 @@ const TRANSPORT_LABEL: Record<TransportMode, string> = {
 };
 
 function serviceSummary(s: ServiceRequest): string {
-  if (s.kind === "SUPPORT") {
-    const label = s.option ? SUPPORT_LABEL[s.option] : "Support";
-    return `${label}, ${s.headcount} people${s.days ? `, ${s.days} day(s)` : ""}`;
+  if (s.kind !== "TRANSPORT") {
+    return `${STAY_LABEL[s.kind]}, ${s.headcount} people${s.days ? `, ${s.days} day(s)` : ""}`;
   }
   const label = s.transportMode ? TRANSPORT_LABEL[s.transportMode] : "Transport";
   const places = [

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Copy, Phone, ShieldCheck, ShieldAlert, Trash2 } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
 import { ServiceLine } from "@/components/booking/ServiceLine";
-import { BOOKING_STATUSES, getSlot, PACKAGE_PRICE, type BookingStatus, type ServiceKind } from "@/lib/catalog";
+import { BOOKING_STATUSES, getSlot, PACKAGE_PRICE, SERVICE_PATHS, type BookingStatus, type ServiceKind } from "@/lib/catalog";
 import { ApiError, patchJson, postJson } from "@/lib/client-api";
 import { amountPaid, balanceOf, type Booking } from "@/lib/booking";
 import { formatRupees, formatYmd } from "@/lib/time";
@@ -37,8 +37,6 @@ const STATUS_ACTIVE: Record<BookingStatus, string> = {
   ARRIVED_COMPLETED: "bg-stone-600 text-white border-stone-600",
   CANCELLED: "bg-red-600 text-white border-red-600",
 };
-
-const SERVICE_PATH: Record<ServiceKind, string> = { SUPPORT: "support", TRANSPORT: "transport" };
 
 export function BookingCard({ booking, onUpdated, onError, onRequestCancel, onRequestRemove }: Props) {
   const { t, tError, lang } = useLanguage();
@@ -112,7 +110,7 @@ export function BookingCard({ booking, onUpdated, onError, onRequestCancel, onRe
   }
 
   function decideService(kind: ServiceKind, status: "CONFIRMED" | "DECLINED") {
-    return run(() => postJson<{ booking: Booking }>(`${path}/services/${SERVICE_PATH[kind]}`, { status }));
+    return run(() => postJson<{ booking: Booking }>(`${path}/services/${SERVICE_PATHS[kind]}`, { status }));
   }
 
   /** Approve cancels the booking; decline keeps it open. Either way the family's request is cleared. */
@@ -154,6 +152,14 @@ export function BookingCard({ booking, onUpdated, onError, onRequestCancel, onRe
             <p className="font-mono text-sm font-semibold tracking-wide text-ink">{booking.bookingId}</p>
             <p className="mt-0.5 text-xs text-muted">
               {formatYmd(booking.arrivalDate, lang)} · {slot.label}
+            </p>
+            <p className="mt-0.5 text-[11px] font-medium text-brand-dark">
+              {t("admin.received")}:{" "}
+              {new Date(booking.createdAt).toLocaleString(lang === "hi" ? "hi-IN" : "en-IN", {
+                timeZone: "Asia/Kolkata",
+                dateStyle: "medium",
+                timeStyle: "short",
+              })}
             </p>
           </div>
           <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset ${STATUS_PILL[booking.status]}`}>
@@ -432,10 +438,6 @@ export function BookingCard({ booking, onUpdated, onError, onRequestCancel, onRe
 
         {/* Footer: link, remove, save */}
         <footer className="flex flex-col gap-3 border-t border-line-soft pt-4">
-          <p className="text-[11px] text-muted">
-            {t("admin.created")}:{" "}
-            {new Date(booking.createdAt).toLocaleString(lang === "hi" ? "hi-IN" : "en-IN", { timeZone: "Asia/Kolkata" })}
-          </p>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <button type="button" onClick={copyStatusLink} className="btn btn-secondary min-h-10 px-3 text-xs">
               <Copy className="h-3.5 w-3.5" aria-hidden="true" />

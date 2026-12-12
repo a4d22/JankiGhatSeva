@@ -6,6 +6,7 @@ import { getSlot, type AddOnId } from "@/lib/catalog";
 import type { Booking } from "@/lib/booking";
 import { formatRupees, formatYmd } from "@/lib/time";
 import { ServiceLine } from "@/components/booking/ServiceLine";
+import { DocumentChecklist } from "@/components/booking/DocumentChecklist";
 
 interface Props {
   booking: Booking;
@@ -65,6 +66,8 @@ export function ConfirmationStep({ booking, onNewBooking }: Props) {
           <p className="mt-3 text-xs leading-relaxed text-muted">{t("svc.confirmNote")}</p>
         </div>
       )}
+
+      <DocumentChecklist />
 
       <div className="card flex gap-3 px-5 py-4">
         <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-brand" aria-hidden="true" />

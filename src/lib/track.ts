@@ -1,5 +1,5 @@
 // Shared types for the family "Track my booking" page. Safe for client and server.
-import type { AddOnId, PackageId, ReasonCode, ServiceKind, SupportOption, TransportMode } from "./catalog";
+import type { AddOnId, PackageId, ReasonCode, ServiceKind } from "./catalog";
 import type { ServiceRequest } from "./booking";
 
 export type FamilyStatus = "RECEIVED" | "CONFIRMED" | "COMPLETED" | "CANCELLED" | "REMOVED";
@@ -25,7 +25,7 @@ export interface TimelineEntry {
   amount?: number; // payments, adjustments, and the new estimate
   reason?: ReasonCode;
   note?: string; // only for reasons, estimate revisions and adjustments; never internal notes
-  service?: { kind: ServiceKind; option: SupportOption | TransportMode | null };
+  service?: ServiceKind;
 }
 
 export interface TrackResult {
